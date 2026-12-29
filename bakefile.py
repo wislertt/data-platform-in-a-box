@@ -19,6 +19,7 @@ from bake import (
     stepped_command,
 )
 from bakelib import (
+    BaseFactory,
     CiStep,
     EnvBakebook,
     EnvBakebooks,
@@ -55,8 +56,6 @@ from object_store import (
     store_running,
 )
 from object_store.naming import Bucket, bucket_name, load_platform_config
-
-from bakelib_next import GlossaryLayoutFactory
 
 OBJECT_STORE_LEAF = Path("undercurrents/platform/object-store")
 CORE_LEAVES = [OBJECT_STORE_LEAF]
@@ -119,7 +118,7 @@ dependencies = []
 
 [dependency-groups]
 dev = [
-  "bakefile[lib]>=0.0.105",
+  "bakefile[lib]>=0.0.156",
   "deptry>=0.24.0",
   "pytest-cov>=7.0.0",
   "pytest>=9.0.2",
@@ -197,7 +196,7 @@ class BaseRootBakebook(
     MetaBakebook,
     PreCommitSpace,
     LocalMarkdownTrackerFactory,
-    GlossaryLayoutFactory,
+    BaseFactory,
     SecurityGitHubActionsSpace,
     RenovateSpace,
 ):

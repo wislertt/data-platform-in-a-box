@@ -2,6 +2,7 @@
 {
     extends: ["config:recommended", "abandonments:recommended", "schedule:weekly"],
     $schema: "https://docs.renovatebot.com/renovate-schema.json",
+    minimumReleaseAge: "1 day",
     baseBranchPatterns: ["develop"],
     // `bake update` owns Python, tool and action versions, and bake rewrites its managed workflows
     enabledManagers: ["custom.regex", "github-actions"],
