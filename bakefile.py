@@ -52,6 +52,7 @@ from scripts.bakefile.locations import (
     SITE_LEAF,
 )
 from scripts.bakefile.mixins.checks import ChecksMixin
+from scripts.bakefile.mixins.zerv_flow import ZervFlowMixin
 from scripts.bakefile.stages import (
     Stage,
     core_started_if_down,
@@ -65,6 +66,7 @@ JOB_LEAVES = [BATCH_INGEST_LEAF, SITE_LEAF]
 
 class BaseRootBakebook(
     ChecksMixin,
+    ZervFlowMixin,
     EnvBakebook[GcpLandingZoneEnv],
     ZervFlowFactory,
     PythonSpace,

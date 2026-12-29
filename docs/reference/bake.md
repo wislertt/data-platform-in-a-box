@@ -29,6 +29,7 @@ How this repo extends bake (the `bakefile` package: the `bake` CLI and the `bake
 ## Managed files
 
 - A file headed `managed by bakefile` is written by bake. `bake mc view <path>` shows the blocks you may edit; bake refuses a change anywhere else. `docs/agents/steering.md` › Maintenance rules gives the order for fixing a wrong managed line.
+- This repo's own jobs in `ci.yml` and `cd.yml` come from `_get_zerv_flow_jobs()` in `scripts/bakefile/mixins/zerv_flow.py`, not from the editable blocks. Edit a job there, then run `bake mc sync`. The zerv version a job calls stays an editable pin in the workflow file.
 - After a hand edit to an editable block, `bake lint` rewrites its hash in `bake.lock` and passes; commit `bake.lock` with the edit.
 
 ## Lint

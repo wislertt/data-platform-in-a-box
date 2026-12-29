@@ -61,7 +61,6 @@ jobs:
     lint:
         uses: $/.github/workflows/lint.yml
 
-    # additional jobs
     foreach-lint:
         uses: $/.github/workflows/foreach-lint.yml
 
@@ -71,11 +70,16 @@ jobs:
     e2e:
         uses: $/.github/workflows/e2e.yml
 
+    # additional jobs
+
+    # ====================================================
+    # Deployment with environment
+    # ====================================================
     check-deploy-env-labels:
         name: check-deploy-env-labels
         permissions:
             contents: read
-            pull-requests: read # read the deploy labels of the pull request
+            pull-requests: read # read the deploy-* labels of the pull request
         uses: wislertt/zerv/.github/workflows/shared-check-pr-labels-with-prefix.yml@7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7
         with:
             prefix: "deploy-"
@@ -118,3 +122,5 @@ jobs:
             logical_date: ${{ needs.logical-date.outputs.logical_date }}
             lock_owner: refs/pull/${{ github.event.pull_request.number }}/merge
             require_approval: true
+
+    # additional jobs
