@@ -55,7 +55,7 @@ GitHub settings as code
 Code behind the root bakebook
 
 13. As the developer, I want reusable code in `scripts/bakefile/` to hard-code nothing project-specific, so that it ports to bakefile without edits.
-14. Dropped by decision: no separate package holds the reusable code, so there is no import boundary to guard.
+14. Dropped by decision: no lint check guards the import boundary of the reusable modules in `scripts/bakefile/` (they never import this repo's code); it stays a convention that review keeps.
 15. As the developer, I want the tests of `scripts/bakefile/` in `tests/`, so that `bake test` runs them with the root's own.
 16. As the developer, I want each Python leaf (the root, each component) to have its own `pyproject.toml`, linked by path sources rather than a uv workspace, so that each leaf could move to its own repo unchanged.
 
@@ -149,7 +149,7 @@ Repo
 
 Code behind the root bakebook
 
-- Lives in `scripts/bakefile/`, with its tests in `tests/`. A reusable module is generic (all project values as parameters), so it can move to bakefile as its own PR once stable; then it is deleted here and the bakefile pin bumped.
+- Lives in `scripts/bakefile/`, with its tests in `tests/`. A reusable module is generic (all project values as parameters) and never imports this repo's code (the full rule is in `docs/reference/architecture.md` › bake), so it can move to bakefile as its own PR once stable; then it is deleted here and the bakefile pin bumped.
 - P0 modules: the GitHub settings task (labels, rulesets, Pages in `gh-pages` branch mode, environments, approval on `p`; idempotent, dry run) and the archived-repo check.
 
 Version spike

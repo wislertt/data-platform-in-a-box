@@ -324,7 +324,7 @@ The root bakebook exists (P0 PR 01), and so do the root commands `up`, `down` an
 - `handoff save --to DIR` and `handoff load --from DIR` carry the core's volumes between stage jobs (see "Handoff between stages").
 - `publish-site --site DIR` publishes a built site to `ENV`'s `site_folder` of `origin`'s `gh-pages` branch with `scripts/bakefile/pages.py` (see "Environments and CI"); `p`'s folder is the root.
 - Planned root commands: `state` (PR 11), `check-archived-repos` (PR 12), `measure` (PR 14), `fixtures` (P1), `dlq` (P2).
-- The longer code behind the root bakebook lives in `scripts/bakefile/` (see [bake.md](bake.md)), with its tests in `tests/`. A module there that other projects could use, such as `handoff.py` or `pages.py`, takes every project value (`pay`, env codes, repo names) as a parameter, so it can move to bakefile's `bakelib` later.
+- The longer code behind the root bakebook lives in `scripts/bakefile/` (see [bake.md](bake.md)), with its tests in `tests/`. A module there that other projects could use, such as `handoff.py` or `pages.py`, takes every project value (`pay`, env codes, repo names) as a parameter and imports only `bake`, `bakelib` and its own dependencies, never this repo's code (so not `scripts.bakefile.locations` either), so it can move to bakefile's `bakelib` later. This is a convention that review keeps; no lint check enforces it.
 - Pinned to bakefile 0.0.156 or later: `_before_foreach` and the glossary map need it.
 - Plain commands in the bakebooks first. A Compose, JVM (Gradle) or Terraform Space goes to the bakefile backlog only after the same pattern has repeated here, so this project does not turn into a second one.
 
