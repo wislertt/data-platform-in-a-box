@@ -1,5 +1,5 @@
 import tomllib
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from enum import StrEnum
@@ -10,6 +10,7 @@ from typing import Annotated, Unpack
 import typer
 import yaml
 from bake import (
+    CliTask,
     Step,
     SteppedOptions,
     Steps,
@@ -38,7 +39,6 @@ from bakelib import (
     TestTier,
     ZervFlowFactory,
 )
-from bakelib.bakebooks.meta.bakebook import _ForeachOptions
 from bakelib.spaces.github_actions import ZERV_FLOW
 from bakelib_next.handoff import HandoffError, load_volumes, save_volumes
 from bakelib_next.pages import publish
@@ -402,12 +402,9 @@ class BaseRootBakebook(
                 env=spawn_env(leaf),
             )
 
-    def _run_foreach(
-        self, name: str, command_args: list[str], options: _ForeachOptions
-    ) -> None:
+    def _before_foreach(self, name: str, tasks: Sequence[CliTask]) -> None:
         for leaf in CORE_LEAVES + JOB_LEAVES:
             self._sync_leaf(leaf)
-        super()._run_foreach(name, command_args, options)
 
     def _run_leaf(self, leaf: Path, *args: str) -> None:
         self._sync_leaf(leaf)
@@ -470,9 +467,16 @@ class BaseRootBakebook(
 
 
 def root_bakebook[B: BaseRootBakebook](cls: type[B]) -> B:
+    leaves = CORE_LEAVES + JOB_LEAVES
+    # the site has no `update`: its npm packages and image are raised by hand
+    updated = [str(leaf) for leaf in leaves if leaf != SITE_LEAF]
     return cls(
-        sub_bakebooks=list(map(str, CORE_LEAVES + JOB_LEAVES)),
-        foreach_commands={"lint": ForeachCommand(), "test": ForeachCommand()},
+        sub_bakebooks=list(map(str, leaves)),
+        foreach_commands={
+            "lint": ForeachCommand(),
+            "test": ForeachCommand(),
+            "update": ForeachCommand(args=["-f"], sub_bakebooks=updated, verbose=True),
+        },
     )
 
 
