@@ -329,7 +329,7 @@ The root bakebook and `bakelib_next/` exist (P0 PR 01), and so do the root comma
     3. Its own tests, inside the folder, so they move with it.
     4. Its own Python project, linked by a path source like any other leaf (see "Layout") and imported as `bakelib_next`, so porting is moving the folder and changing the dependency.
     5. A stable module moves to bakefile as its own PR; after the release, it is deleted here and the bakefile pin bumped.
-- Pinned to bakefile 0.0.105 or later, the first release with every class above.
+- Pinned to bakefile 0.0.156 or later: `_before_foreach` and the glossary map need it.
 - Plain commands in the bakebooks first. A Compose, JVM (Gradle) or Terraform Space goes to the bakefile backlog only after the same pattern has repeated here, so this project does not turn into a second one.
 
 ## Running end to end

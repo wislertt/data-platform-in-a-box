@@ -4,7 +4,7 @@ version = "0.0.0"
 description = "Generic bake code meant to port to bakefile's bakelib."
 classifiers = ["Private :: Do Not Upload"]
 requires-python = ">=3.15"
-dependencies = ["bakefile[lib]>=0.0.156", "typer>=0.29.3"]
+dependencies = []
 
 [build-system]
 requires = ["uv_build>=0.11.0,<0.15"]

@@ -59,16 +59,6 @@ lib = [
 name = "bakelib-next"
 version = "0.0.0"
 source = { editable = "bakelib_next" }
-dependencies = [
-    { name = "bakefile", extra = ["lib"] },
-    { name = "typer" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "bakefile", extras = ["lib"], specifier = ">=0.0.156" },
-    { name = "typer", specifier = ">=0.29.3" },
-]
 
 [[package]]
 name = "beautysh"

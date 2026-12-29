@@ -48,7 +48,8 @@ editable.repo = ".aws/\n"
 
 [managed-content.".pre-commit-config.yaml"]
 template = "bakelib.spaces.git_hooks:pre-commit-config.yaml"
-hash = "sha256:704b7f4767a3e7b3a0f4d8357788ff49437e557d9a6fb250c47f15c39ad011d0"
+hash = "sha256:b18c2738721333cb269ac348d0fe22c73e15d2c121b500bdf98fc81cf3af6d0e"
+editable.pin_gitleaks_gitleaks = "v8.30.1"
 
 [managed-content.".releaserc.mjs"]
 template = "bakelib.spaces.github_actions:releaserc.mjs"
