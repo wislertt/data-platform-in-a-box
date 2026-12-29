@@ -22,7 +22,7 @@ class ChecksMixin(PythonSpace):
         unit = TestStep(
             partial(
                 self._test,
-                tests_paths=["tests/", "bakelib_next/tests/"],
+                tests_paths=["tests/"],
                 coverage_report=False,
                 # the e2e test needs Docker and runs in its own CI job
                 extra_args="--ignore=tests/e2e",
@@ -31,7 +31,7 @@ class ChecksMixin(PythonSpace):
             at="test",
             tier="unit",
             fold=False,
-            help="Run the tests in tests/ and bakelib_next/tests/, without tests/e2e",
+            help="Run the tests in tests/, without tests/e2e",
         )
         return super()._get_test_steps(**options).add({"pytest-unit": unit})
 

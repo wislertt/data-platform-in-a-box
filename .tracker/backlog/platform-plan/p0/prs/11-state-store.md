@@ -23,4 +23,4 @@ Blocked by: 10
 
 **To grill:**
 
-- Port from `backup/p0-foundations`: `bakelib_next/src/bakelib_next/state_store.py`, `undercurrents/platform/core/state_volumes.py`, and their tests `bakelib_next/tests/test_state_store.py` and `tests/e2e/test_p_state.py`.
+- Port from `backup/p0-foundations`: `bakelib_next/src/bakelib_next/state_store.py`, `undercurrents/platform/core/state_volumes.py`, and their tests `bakelib_next/tests/test_state_store.py` and `tests/e2e/test_p_state.py`. Here the module goes to `scripts/bakefile/state_store.py` and its test to `tests/`.

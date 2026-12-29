@@ -27,7 +27,7 @@ Split out of PR 10's seed on 2026-12-14, and moved after PR 10 so one spec is ac
 - Install the GitHub Settings app before the file reaches `main`.
 - List every label, ruleset and environment to keep: the app deletes the rest.
 - The file takes effect only from `main`, so it lands with the P0 milestone (PR 17).
-- The Pages code is generic, in `bakelib_next`: every project value is a parameter. It goes through `gh`, is idempotent and has a dry run, with tests against a fake `gh`.
+- The Pages code is generic, in `scripts/bakefile/`: every project value is a parameter. It goes through `gh`, is idempotent and has a dry run, with tests against a fake `gh`.
 
 **Acceptance:**
 
