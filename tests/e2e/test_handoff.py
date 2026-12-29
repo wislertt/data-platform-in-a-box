@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from bakefile import busybox_image
+from scripts.bakefile.images import busybox_image
 from tests.helpers import run_bake
 
 PROJECT = f"dpbox-test-{uuid.uuid4().hex[:6]}"

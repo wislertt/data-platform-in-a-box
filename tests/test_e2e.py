@@ -2,7 +2,7 @@
 
 import pytest
 
-from bakefile import Stage, core_started_if_down, stages_to_run
+from scripts.bakefile.stages import Stage, core_started_if_down, stages_to_run
 from tests.helpers import run_bake
 
 

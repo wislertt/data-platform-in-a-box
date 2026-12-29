@@ -93,6 +93,8 @@ undercurrents/
    observability/          Grafana dashboards, alerts, DLQ monitors
    orchestration/          Python: Airflow 3 DAGs
    platform/               HCL + YAML: Compose profiles, Terraform projects core/, streaming/, observability/, one leaf per component
+scripts/
+   bakefile/               Python: the code behind the root `bakefile.py` (exists)
 bakelib_next/              Python: generic bake code meant to port to bakefile's bakelib (exists)
 ```
 

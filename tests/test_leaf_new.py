@@ -1,7 +1,7 @@
 import tomllib
 from pathlib import Path
 
-from bakefile import new_leaf_files, root_excludes_missing
+from scripts.bakefile.leaf_scaffold import new_leaf_files, root_excludes_missing
 from tests.helpers import REPO, run_bake
 
 

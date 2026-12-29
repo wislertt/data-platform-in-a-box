@@ -26,6 +26,7 @@ dev = [
 [tool.deptry]
 # each leaf is its own project and declares its own dependencies
 extend_exclude = ["bakelib_next", "producer", "undercurrents"]
+known_first_party = ["scripts"]
 
 [tool.deptry.package_module_name_map]
 bakefile = ["bake", "bakelib"]

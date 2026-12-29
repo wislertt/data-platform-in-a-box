@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 import yaml
 
-from bakefile import Stage
+from scripts.bakefile.stages import Stage
 
 ROOT = Path(__file__).parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
