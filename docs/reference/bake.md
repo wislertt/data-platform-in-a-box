@@ -8,6 +8,11 @@ How this repo extends bake (the `bakefile` package: the `bake` CLI and the `bake
 - Import `command`, `console`, `spawn_env` and `strip_ansi` from `bake`, not `bakelib`.
 - Bitwarden secrets support is `FnoxSpace` in `bakelib/spaces/misc/fnox.py`.
 
+## Where this repo's bake code is
+
+- The root `bakefile.py` holds the bakebook class, its settings, the leaf lists and short commands. Longer code is in `scripts/bakefile/`: the stages of `bake e2e` in `stages.py`, the files of `bake leaf new` in `leaf_scaffold.py`, the test, lint and CI steps in `mixins/checks.py`.
+- Import `scripts.bakefile` modules at the top of `bakefile.py`: bake takes the repo's folder off the import path once the file is loaded. No module there imports `bakefile.py`.
+
 ## Commands
 
 - `@command(group_name="handoff", name="save")` makes `bake handoff save`.
@@ -26,6 +31,7 @@ How this repo extends bake (the `bakefile` package: the `bake` CLI and the `bake
 ## Managed files
 
 - A file headed `managed by bakefile` is written by bake. `bake mc view <path>` shows the blocks you may edit; bake refuses a change anywhere else. `docs/agents/steering.md` › Maintenance rules gives the order for fixing a wrong managed line.
+- This repo's own jobs in `ci.yml` and `cd.yml` come from `_get_zerv_flow_jobs()` in `scripts/bakefile/mixins/zerv_flow.py`, not from the editable blocks. Edit a job there, then run `bake mc sync`. The zerv version a job calls stays an editable pin in the workflow file.
 - After a hand edit to an editable block, `bake lint` rewrites its hash in `bake.lock` and passes; commit `bake.lock` with the edit.
 
 ## Lint

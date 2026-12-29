@@ -13,7 +13,7 @@ Blocked by: 03
 - The mirror workflow: collects the pins from every component leaf's pin file, then `crane copy` of each pinned image, all architectures, to public GHCR, only for missing digests, pulling anonymously.
 - Every other job pulls from GHCR with `GITHUB_TOKEN`.
 - Renovate: the config (`.github/renovate.json5`, digests in batched weekly PRs over every leaf's pin file, the runner label, `abandonments:recommended`) landed in PR 03; this PR checks it opens a bump PR once the Renovate app runs on the repo.
-- A weekly archived-repo check in `bakelib_next` that opens a `.tracker/` issue per archived upstream repo.
+- A weekly archived-repo check in `scripts/bakefile/` that opens a `.tracker/` issue per archived upstream repo.
 
 **Acceptance:**
 

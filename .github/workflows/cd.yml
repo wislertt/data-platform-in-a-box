@@ -62,13 +62,17 @@ jobs:
     lint:
         uses: $/.github/workflows/lint.yml
 
-    # additional jobs
     foreach-lint:
         uses: $/.github/workflows/foreach-lint.yml
 
     foreach-test:
         uses: $/.github/workflows/foreach-test.yml
 
+    # additional jobs
+
+    # ====================================================
+    # Deployment with environment
+    # ====================================================
     logical-date:
         uses: $/.github/workflows/logical-date.yml
 
@@ -88,3 +92,5 @@ jobs:
             logical_date: ${{ needs.logical-date.outputs.logical_date }}
             lock_owner: ${{ github.sha }}
             release_lock: true
+
+    # additional jobs

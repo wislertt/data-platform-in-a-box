@@ -2,7 +2,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from bakelib_next.pages import ATTEMPTS, BRANCH, BranchMovedError, publish
+
+from scripts.bakefile.pages import ATTEMPTS, BRANCH, BranchMovedError, publish
 
 
 def git(repo: Path, *args: str) -> str:

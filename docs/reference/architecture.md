@@ -1,6 +1,6 @@
 # Architecture
 
-What exists today comes from four PRs. P0 PR 01 built the repo skeleton, with bake tooling, CI, the tracker and `bakelib_next`. P0 PR 03 built the object store with its pinned images, started and stopped by `bake up` and `bake down`. P0 PR 16 built the business unit config with the platform's buckets that `bake up` creates, the batch ingestion leaf's hello writer, the site leaf's export and page, `bake e2e` with stages `2-batch` and `5-site`, and the e2e CI job. P0 PR 10 built the deploys: one Env Bakebook per environment, the site under the repo's Pages prefix, `bake handoff save` and `load`, the staged deploy of `d`, `n` and `p` under the environment lock from a PR label or a push to `main`, and the secrets list in `fnox.toml`. Everything else on this page is the agreed design, not code yet; each section names the phase (P0 to P4) or the P0 PR that builds it.
+What exists today comes from four PRs. P0 PR 01 built the repo skeleton, with bake tooling, CI and the tracker. P0 PR 03 built the object store with its pinned images, started and stopped by `bake up` and `bake down`. P0 PR 16 built the business unit config with the platform's buckets that `bake up` creates, the batch ingestion leaf's hello writer, the site leaf's export and page, `bake e2e` with stages `2-batch` and `5-site`, and the e2e CI job. P0 PR 10 built the deploys: one Env Bakebook per environment, the site under the repo's Pages prefix, `bake handoff save` and `load`, the staged deploy of `d`, `n` and `p` under the environment lock from a PR label or a push to `main`, and the secrets list in `fnox.toml`. Everything else on this page is the agreed design, not code yet; each section names the phase (P0 to P4) or the P0 PR that builds it.
 
 How the platform is built: each part, its role and the alternatives rejected for it. The [roadmap](roadmap.md) holds the phases and their cut lines, the [ADRs](../adr/) hold the reasons behind the decisions that are hard to reverse, and the [glossary](../../GLOSSARY.md) holds the domain terms. Planned `bake` commands below are design vocabulary: the PR that builds each one names it the same way.
 
@@ -51,13 +51,13 @@ Built in P3. The simulator plans dated scenarios. The daily `p` run meets them i
 
 ## Layout
 
-Planned: each folder below arrives with the first PR that puts a component in it. Today the root holds the root bakebook, the `bakelib_next/` leaf, one leaf under `undercurrents/platform/`: `object-store/` (one subfolder per option, and its own pin file), one under `producer/1-ingestion/`: `batch-ingest/` (the hello writer, a stub for stage `2-batch`), and one under `consumer/`: `site/` (the export and the Astro page, a stub for stage `5-site`).
+Planned: each folder below arrives with the first PR that puts a component in it. Today the root holds the root bakebook with its code in `scripts/bakefile/`, one leaf under `undercurrents/platform/`: `object-store/` (one subfolder per option, and its own pin file), one under `producer/1-ingestion/`: `batch-ingest/` (the hello writer, a stub for stage `2-batch`), and one under `consumer/`: `site/` (the export and the Astro page, a stub for stage `5-site`).
 
 The top level splits by ownership, using the lifecycle and undercurrents of _Fundamentals of Data Engineering_ (Reis and Housley): generation, producer, consumer and undercurrents, as the [glossary](../../GLOSSARY.md) defines them.
 
 Each leaf folder stands for one repo in a real data platform: one owning team, one toolchain, its own sub bakebook, its own tests and its own image pins. No leaf exists only to hold other leaves' pins, as no real repo does. The folders above the leaves only group repos by ownership, like teams in a GitHub org. Versioning and release stay one process for the whole repo.
 
-- A Python leaf is its own project, with its own `pyproject.toml`, lockfile and environment; there is no uv workspace. `bakelib_next/` already works this way.
+- A Python leaf is its own project, with its own `pyproject.toml`, lockfile and environment; there is no uv workspace. `undercurrents/platform/object-store/` already works this way.
 - It uses another leaf's code only as a declared dependency, through a path source under `[tool.uv.sources]`, for example `data-kit = { path = "../data-kit", editable = true }`. Never through `sys.path`, `pythonpath` or a relative import.
 - Leaves that are not Python depend on each other only through data contracts (tables, topics, APIs).
 - A leaf that is not Python still has a `bakefile.py`, with no `pyproject.toml`: bake runs it in the root's environment, and its commands run the leaf's own toolchain in that toolchain's pinned image. `consumer/site/` runs `npm` in the official Node image, so no Node goes into `mise.toml`.
@@ -93,7 +93,8 @@ undercurrents/
    observability/          Grafana dashboards, alerts, DLQ monitors
    orchestration/          Python: Airflow 3 DAGs
    platform/               HCL + YAML: Compose profiles, Terraform projects core/, streaming/, observability/, one leaf per component
-bakelib_next/              Python: generic bake code meant to port to bakefile's bakelib (exists)
+scripts/
+   bakefile/               Python: the code behind the root `bakefile.py` (exists)
 ```
 
 - Flyte lives with the ML team in `consumer/`, folder `ml/`; Airflow in `undercurrents/` drives the platform.
@@ -312,7 +313,7 @@ Built in P4, except the Steering files, which exist (P0 PR 01).
 
 ## bake
 
-The root bakebook and `bakelib_next/` exist (P0 PR 01), and so do the root commands `up`, `down` and `console` (P0 PR 03), `e2e` and `publish-site` (P0 PR 16), and `handoff save` and `handoff load` (P0 PR 10); every other root command is planned, built in the PR named beside it.
+The root bakebook exists (P0 PR 01), and so do the root commands `up`, `down` and `console` (P0 PR 03), `e2e` and `publish-site` (P0 PR 16), and `handoff save` and `handoff load` (P0 PR 10); every other root command is planned, built in the PR named beside it.
 
 - Root bakebook: `ZervFlowFactory`, `PythonSpace`, `MetaBakebook`, `PreCommitSpace`, `LocalMarkdownTrackerFactory`, `BaseFactory`, `SecurityGitHubActionsSpace` and `RenovateSpace`. They write the Steering files, the tracker layout and the managed `ci.yml`, `cd.yml`, `lint.yml`, `test.yml`, `semantic-pull-request.yml` and `security.yml`. `bake lint` also checks every relative link and anchor between the Markdown files, offline.
 - Each leaf folder of the tree is a SubBakebook with its own environment, listed in the root bakebook's `sub_bakebooks`. Leaves are linted and tested through `bake foreach lint` and `bake foreach test`, locally and in CI (`.github/workflows/foreach-lint.yml` and `foreach-test.yml`), so a leaf needs no root command of its own. Before `bake foreach` and before `e2e` calls a leaf, the root bakebook runs `uv sync` in each Python leaf that has no `.venv` yet: without one, `uv python find` walks up to the root's `.venv`, and bake loads the leaf's bakefile there, where the leaf's own package is missing. A leaf that runs jobs but is not core (`producer/1-ingestion/batch-ingest`, `consumer/site`) is listed in `sub_bakebooks` as one of `JOB_LEAVES`, not in `CORE_LEAVES`.
@@ -321,14 +322,9 @@ The root bakebook and `bakelib_next/` exist (P0 PR 01), and so do the root comma
 - The root, the site leaf and the object store leaf each pick their per-environment values from `ENV` through Env Bakebooks (see "Environments and CI"); a leaf that does not read `ENV` (the batch ingestion leaf) has none.
 - `e2e [STAGE] --logical-date YYYY-MM-DD` runs one logical date through the stages (see "Running end to end").
 - `handoff save --to DIR` and `handoff load --from DIR` carry the core's volumes between stage jobs (see "Handoff between stages").
-- `publish-site --site DIR` publishes a built site to `ENV`'s `site_folder` of `origin`'s `gh-pages` branch with `bakelib_next.pages` (see "Environments and CI"); `p`'s folder is the root.
+- `publish-site --site DIR` publishes a built site to `ENV`'s `site_folder` of `origin`'s `gh-pages` branch with `scripts/bakefile/pages.py` (see "Environments and CI"); `p`'s folder is the root.
 - Planned root commands: `state` (PR 11), `check-archived-repos` (PR 12), `measure` (PR 14), `fixtures` (P1), `dlq` (P2).
-- `bakelib_next/`: code meant to port to bakefile's `bakelib`, under five rules:
-    1. Generic only: nothing project-specific hard-coded (no `pay`, env codes or repo names); everything comes in as parameters.
-    2. Imports only `bake`, `bakelib` and its own dependencies, never this repo's code. This is a convention that review keeps; no lint check enforces it.
-    3. Its own tests, inside the folder, so they move with it.
-    4. Its own Python project, linked by a path source like any other leaf (see "Layout") and imported as `bakelib_next`, so porting is moving the folder and changing the dependency.
-    5. A stable module moves to bakefile as its own PR; after the release, it is deleted here and the bakefile pin bumped.
+- The longer code behind the root bakebook lives in `scripts/bakefile/` (see [bake.md](bake.md)), with its tests in `tests/`. A module there that other projects could use, such as `handoff.py` or `pages.py`, takes every project value (`pay`, env codes, repo names) as a parameter and imports only `bake`, `bakelib` and its own dependencies, never this repo's code (so not `scripts.bakefile.locations` either), so it can move to bakefile's `bakelib` later. This is a convention that review keeps; no lint check enforces it.
 - Pinned to bakefile 0.0.156 or later: `_before_foreach` and the glossary map need it.
 - Plain commands in the bakebooks first. A Compose, JVM (Gradle) or Terraform Space goes to the bakefile backlog only after the same pattern has repeated here, so this project does not turn into a second one.
 
@@ -383,7 +379,7 @@ Everything a stage writes ends up as files in a few Docker volumes:
 - Polaris's Postgres volume: the catalog (which tables exist, their current snapshot).
 - A `pg_dump` of the OLTP Postgres and the simulator's position (seed, calendar date).
 
-Locally `bake e2e` without a stage moves nothing: the volumes stay on disk between stages. To carry them to another job or machine, two root commands work the same locally and in CI, with `bakelib_next.handoff`:
+Locally `bake e2e` without a stage moves nothing: the volumes stay on disk between stages. To carry them to another job or machine, two root commands work the same locally and in CI, with `scripts/bakefile/handoff.py`:
 
 - `bake handoff save --to DIR` runs `bake down` (no `--volumes`), then writes one `<volume>.tar` per Docker volume labelled with the core's Compose project, and a `volumes.json` with each volume's name, into `DIR`, which must be absent or empty. The handoff stops or dumps every service before it copies the service's files, so the copy is consistent.
 - `bake handoff load --from DIR` refuses while the project has any container, running or stopped, then replaces the project's volumes with the archives in `DIR`. The next `bake e2e <stage>` starts the core on top of them.
@@ -504,7 +500,7 @@ Conventions from bakefile and gcp-landing-zone (zerv shared workflows). The envi
 - The root, the site leaf and the object store leaf take the shape of run-abc's service leaves: a `Base…` bakebook with everything shared, `…D`, `…N` and `…P` subclasses that differ only in `env` and their per-environment fields, grouped in an `EnvBakebooks[Base…]` with attributes `d`, `n` and `p`, and the module's `bakebook` chosen by the group's `get()`. A group of only `d`, `n` and `p` refuses any other `ENV` at load, the preset's other codes included, naming the three. Each leaf keeps its own group, so it still moves to its own repo unchanged.
 - A per-environment value is a field, not a branch on the env: `site_folder` (`d`, `n`, or empty for `p`) on the root and the site leaf so far, and P1's scale and refresh kind next. `GcpLandingZoneEnv("d") == "d"` is false, so code that needs the plain code uses `str(env)`, as `object_store.env_code` does for the naming functions.
 - Pages uses the `gh-pages` branch deploy mode so `d/` and `n/` can live beside the root.
-- `gh-pages` is one orphan commit. Each deploy replaces only its env's folder (the root for `p`, keeping `d/` and `n/`), writes `.nojekyll` (Jekyll would drop Astro's `_astro/`), and force-pushes that branch alone with a lease on the commit it read. When the push fails and the branch has moved, another deploy got in between, so it reads the branch again and retries, up to 3 attempts. The publisher is `bakelib_next/src/bakelib_next/pages.py` (P0 PR 16; the root for `p` from PR 10), called by the root `bake publish-site`.
+- `gh-pages` is one orphan commit. Each deploy replaces only its env's folder (the root for `p`, keeping `d/` and `n/`), writes `.nojekyll` (Jekyll would drop Astro's `_astro/`), and force-pushes that branch alone with a lease on the commit it read. When the push fails and the branch has moved, another deploy got in between, so it reads the branch again and retries, up to 3 attempts. The publisher is `scripts/bakefile/pages.py` (P0 PR 16; the root for `p` from PR 10), called by the root `bake publish-site`.
 - PR 18 moves bakefile to 0.0.132 or later and lists its `ZervFlowGitHubSettingsSpace`, which writes a settings file. The GitHub Settings app applies that file from `main`.
     - bakefile fills in the merge settings and the labels its workflow jobs use. The `deploy-` labels are hand-written in the file's `labels` block.
     - The `main` and `develop` rulesets with required checks are hand-written in its `rulesets` block. The Space's own rulesets apply only with deploy events, cover only the default branch and release tags, and cannot require checks.

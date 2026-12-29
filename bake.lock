@@ -9,16 +9,15 @@ editable.repo = "    baseBranchPatterns: [\"develop\"],\n    // `bake update` ow
 
 [managed-content.".github/workflows/cd.yml"]
 template = "bakelib.spaces.github_actions:cd.yml"
-hash = "sha256:37906a4d58d1685103a90acc60217eb57517b81ad86f4957393530a1d7e7cd1a"
-editable.checks = "    foreach-lint:\n        uses: $/.github/workflows/foreach-lint.yml\n\n    foreach-test:\n        uses: $/.github/workflows/foreach-test.yml\n\n    logical-date:\n        uses: $/.github/workflows/logical-date.yml\n\n    deploy:\n        needs: logical-date\n        # workflow_dispatch can name any branch; only main deploys\n        if: ${{ github.ref == 'refs/heads/main' }}\n        strategy:\n            fail-fast: false\n            matrix:\n                env: [d, n, p]\n        permissions:\n            contents: write # the lock jobs push and delete the lock branch and the publish job pushes gh-pages\n        uses: $/.github/workflows/deploy-env.yml\n        with:\n            env: ${{ matrix.env }}\n            logical_date: ${{ needs.logical-date.outputs.logical_date }}\n            lock_owner: ${{ github.sha }}\n            release_lock: true\n"
+hash = "sha256:3fce1f1d5ede69901af709a6d544e43fa040833073ef510ee2be9e4a8fc981a1"
 editable.pin_create_version_prefix_tags_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
 editable.pin_semantic_release_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
 editable.pin_zerv_versioning_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
 
 [managed-content.".github/workflows/ci.yml"]
 template = "bakelib.spaces.github_actions:ci.yml"
-hash = "sha256:6248ecedfffa792c8e92c13aa613d8ae323264a131896cea352a45a02ac4954a"
-editable.checks = "    foreach-lint:\n        uses: $/.github/workflows/foreach-lint.yml\n\n    foreach-test:\n        uses: $/.github/workflows/foreach-test.yml\n\n    e2e:\n        uses: $/.github/workflows/e2e.yml\n\n    check-deploy-env-labels:\n        name: check-deploy-env-labels\n        permissions:\n            contents: read\n            pull-requests: read # read the deploy labels of the pull request\n        uses: wislertt/zerv/.github/workflows/shared-check-pr-labels-with-prefix.yml@7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7\n        with:\n            prefix: \"deploy-\"\n            # a run without a pull request, such as a manual one, has no labels\n            labels: ${{ !github.event.pull_request && '[]' || '' }}\n\n    logical-date:\n        uses: $/.github/workflows/logical-date.yml\n\n    deploy-d:\n        needs: [e2e, check-deploy-env-labels, logical-date]\n        if: ${{ fromJson(needs.check-deploy-env-labels.outputs.labels)['deploy-d'] != null }}\n        permissions:\n            contents: write # the lock job pushes the lock branch and the publish job pushes gh-pages\n        uses: $/.github/workflows/deploy-env.yml\n        with:\n            env: d\n            logical_date: ${{ needs.logical-date.outputs.logical_date }}\n            lock_owner: refs/pull/${{ github.event.pull_request.number }}/merge\n\n    deploy-n:\n        needs: [e2e, check-deploy-env-labels, logical-date]\n        if: ${{ fromJson(needs.check-deploy-env-labels.outputs.labels)['deploy-n'] != null }}\n        permissions:\n            contents: write # the lock job pushes the lock branch and the publish job pushes gh-pages\n        uses: $/.github/workflows/deploy-env.yml\n        with:\n            env: n\n            logical_date: ${{ needs.logical-date.outputs.logical_date }}\n            lock_owner: refs/pull/${{ github.event.pull_request.number }}/merge\n\n    deploy-p:\n        needs: [e2e, check-deploy-env-labels, logical-date]\n        if: ${{ fromJson(needs.check-deploy-env-labels.outputs.labels)['deploy-p'] != null }}\n        permissions:\n            contents: write # the lock job pushes the lock branch and the publish job pushes gh-pages\n        uses: $/.github/workflows/deploy-env.yml\n        with:\n            env: p\n            logical_date: ${{ needs.logical-date.outputs.logical_date }}\n            lock_owner: refs/pull/${{ github.event.pull_request.number }}/merge\n            require_approval: true\n"
+hash = "sha256:5b7ef5a0624d5f94baebc81a526598228888c8012c325a6eeb4935300b6d6e89"
+editable.pin_check_deploy_env_labels_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
 editable.pin_check_pre_release_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
 editable.pin_tag_pre_release_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
 editable.pin_zerv_versioning_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
@@ -89,7 +88,7 @@ editable.body = "Write here the judgement calls a review applies: each as the ru
 
 [managed-content."CONTRIBUTING.md"]
 template = "bakelib.factories:contributing.md"
-hash = "sha256:7a7e9fe067a9a92537a4fcd7fbd242daf9a3a9baa4787879dd82ed08ae5d1314"
+hash = "sha256:a6cfc781e72e4a274346981177569f5055b4dba25d088f0ddcbbece65c738d47"
 editable.repo = "- `README.md`: what the platform is.\n- `docs/reference/architecture.md`: how the platform is built, and which phase or PR builds each part.\n- `docs/adr/`: the decisions that are hard to reverse, with their reasons.\n- `GLOSSARY.md`: the domain terms.\n- `AGENTS.md` › Rules: the repo's rules, including the leaf tests to run before a pull request.\n- `tests/e2e/`: the e2e test, which `bake test` skips. With Docker running, run it with `uv run pytest tests/e2e`. It runs `bake e2e` for two logical dates and a rerun in a Compose project of its own, and leaves the built page in `consumer/site/build/<compose project>/`.\n"
 
 [managed-content."GLOSSARY-MAP.md"]

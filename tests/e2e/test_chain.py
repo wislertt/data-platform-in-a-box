@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from bakefile import built_site_dir
+from scripts.bakefile.locations import built_site_dir
 from tests.helpers import run_bake
 
 # CI names the project, so it knows where to find the built site to upload

@@ -50,14 +50,14 @@ GitHub settings as code
 
 10. As the developer, I want one idempotent `bake` task to create the labels, rulesets, Pages mode, the `d`, `n` and `p` environments and the approval on `p`, so that the repo's settings can be recreated and never drift by hand.
 11. As the developer, I want that task to have a dry run listing what it would change, so that I can review a settings change before applying it.
-12. As the developer, I want the settings task written as generic code in `bakelib_next`, so that it can move to bakefile once stable.
+12. As the developer, I want the settings task written as generic code in `scripts/bakefile/`, so that it can move to bakefile once stable.
 
-`bakelib_next`
+Code behind the root bakebook
 
-13. As the developer, I want `bakelib_next` code to hard-code nothing project-specific, so that it ports to bakefile without edits.
-14. Dropped by decision: no lint check guards the `bakelib_next` import boundary; it stays a convention.
-15. As the developer, I want `bakelib_next` tests to live inside it, so that they move with the code when it ports.
-16. As the developer, I want each Python leaf (the root, `bakelib_next`, each component) to have its own `pyproject.toml`, linked by path sources rather than a uv workspace, so that each leaf could move to its own repo unchanged.
+13. As the developer, I want reusable code in `scripts/bakefile/` to hard-code nothing project-specific, so that it ports to bakefile without edits.
+14. Dropped by decision: no lint check guards the import boundary of the reusable modules in `scripts/bakefile/` (they never import this repo's code); it stays a convention that review keeps.
+15. As the developer, I want the tests of `scripts/bakefile/` in `tests/`, so that `bake test` runs them with the root's own.
+16. As the developer, I want each Python leaf (the root, each component) to have its own `pyproject.toml`, linked by path sources rather than a uv workspace, so that each leaf could move to its own repo unchanged.
 
 Version spike
 
@@ -147,9 +147,9 @@ Repo
 - Root bakebook uses bakefile's Python Space, MetaBakebook, base Factory, local markdown tracker Factory, zerv flow Factory and managed workflows, pinned to bakefile 0.0.105 or later. The managed jobs keep `ubuntu-latest`; image-heavy jobs use `ubuntu-24.04-arm`.
 - Env set `d`, `n`, `p` from bakelib's `GcpLandingZoneEnv` preset; the root and every leaf that reads `ENV` has one Env Bakebook per env (run-abc's shape); locally `ENV` defaults to `d` with the local state backend.
 
-`bakelib_next`
+Code behind the root bakebook
 
-- A leaf package at the repo root with its own `pyproject.toml`, imported as `bakelib_next`. Rules: generic only (all project values as parameters); tests inside it; a stable module ports to bakefile as its own PR, then is deleted here and the bakefile pin bumped. By convention, it imports only `bake`, `bakelib` and its own dependencies, never this repo's code; no lint check enforces it.
+- Lives in `scripts/bakefile/`, with its tests in `tests/`. A reusable module is generic (all project values as parameters) and never imports this repo's code (the full rule is in `docs/reference/architecture.md` › bake), so it can move to bakefile as its own PR once stable; then it is deleted here and the bakefile pin bumped.
 - P0 modules: the GitHub settings task (labels, rulesets, Pages in `gh-pages` branch mode, environments, approval on `p`; idempotent, dry run) and the archived-repo check.
 
 Version spike
@@ -199,8 +199,8 @@ Dependency health and secrets
 - Seam 1, the staged run (the main acceptance test): `bake e2e` for an environment runs the stub chain for two consecutive logical dates; the test reads the built site and `raw.hello` through Trino and asserts row count 1 then 2, the right last logical date, and one row after re-running the same day. It runs locally and in CI, where the second day starts from the first day's state artifact.
 - Seam 2, store conformance: one suite, parameterised by the store setting, covering buckets, conditional writes (a second conditional PUT is refused), STS credentials scoped to one location, a Polaris write and read, and two concurrent Terraform operations blocking each other. RustFS must pass; SeaweedFS results are recorded, and its known gaps are expected failures documented in the README.
 - Seam 3, measurement: `bake measure` on each stage profile produces a valid JSON file and fails the job when the peak exceeds the budget (tested once with a deliberately low budget).
-- Unit tests through their `bake` commands: the `bakelib_next` settings task and archived-repo check run with a dry run against a fake `gh`; state push, pull, reset and rollback against the local backend, including keeping only the last 3 assets.
-- Prior art: bakefile's own tests for Factories and stepped commands (CLI-level tests against a temporary repo) are the model for the `bakelib_next` and `bake` command tests.
+- Unit tests through their `bake` commands: the settings task and archived-repo check run with a dry run against a fake `gh`; state push, pull, reset and rollback against the local backend, including keeping only the last 3 assets.
+- Prior art: bakefile's own tests for Factories and stepped commands (CLI-level tests against a temporary repo) are the model for the `bake` command tests.
 
 ## Out of Scope
 
@@ -220,4 +220,4 @@ Dependency health and secrets
 - If RustFS fails a must-pass conformance item, swap the primary to SeaweedFS rather than add product-specific workarounds; that is what the swappable design is for.
 - `deploy-p` is a speed-up for early work and is removed once things settle; `p`'s state protection does not depend on it.
 - The version spike is done: `backup/prototype/version-matrix` (local, never merged) proved the matrix, and its pinned versions reach the main line image by image, starting in PR 03.
-- PR 18 departs from this spec: bakefile's `ZervFlowGitHubSettingsSpace` replaces the settings task, and only Pages mode gets code of its own. Its seed (`prs/18-github-settings.md`) wins over stories 10 to 12, the `bakelib_next` module list and the unit tests line.
+- PR 18 departs from this spec: bakefile's `ZervFlowGitHubSettingsSpace` replaces the settings task, and only Pages mode gets code of its own. Its seed (`prs/18-github-settings.md`) wins over stories 10 to 12, the `scripts/bakefile/` module list and the unit tests line.
