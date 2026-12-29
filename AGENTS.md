@@ -7,7 +7,7 @@ A batch and streaming data platform for payments that runs in local Docker and f
 ## Commands
 
 - Quick automated checks (before you commit): `bake lint`.
-- Automated checks (before you open a pull request): `bake lint --all-tiers`, then `bake test`.
+- Automated checks (before you open a pull request): `bake test`. Leave `bake lint --all-tiers` to the pull request's CI. Run it locally only to reproduce a CI failure or when CI does not run it.
 - Read `CONTRIBUTING.md` before running any other command.
 
 ## Read before
@@ -31,6 +31,6 @@ A batch and streaming data platform for payments that runs in local Docker and f
 
 - **Issue tracker**: local markdown in `.tracker/`, committed. Read `docs/agents/issue-tracker.md` before reading or writing a spec or ticket.
 - **Triage labels**: canonical names, unchanged. Read `docs/agents/triage-labels.md` before labelling a ticket.
-- **Domain docs**: single-context. Read `docs/agents/domain.md` before naming a new class, command, option or step, or exploring code.
+- **Domain docs**: multi-context. Read `docs/agents/domain.md` before naming a new class, command, option or step, or exploring code.
 - **Debrief**: every session that changes the repo writes one before it reports its work done, unless it has no fact to report. Read `docs/agents/debrief.md` before writing it.
-- **Retro**: read "Running a retro" in `docs/agents/steering.md` before a retro; it replaces steps 2 to 4 of the retro skill, so its step 1 (load `writing-for-agents`) still runs.
+- **Retro**: read "Running a retro" in `docs/agents/steering.md` before acting on "run retro", and follow it. When the `retro` skill is installed, first open its skill file and do its step 1 (load `writing-for-agents`). "Running a retro" replaces its steps 2 to 4. Without the skill, follow "Running a retro" alone.

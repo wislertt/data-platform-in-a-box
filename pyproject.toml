@@ -7,7 +7,7 @@ readme = "README.md"
 classifiers = ["Private :: Do Not Upload"]
 requires-python = ">=3.15"
 dependencies = [
-  "bakefile[lib]>=0.0.105",
+  "bakefile[lib]>=0.0.156",
   "bakelib-next",
   "object-store",
   "pyyaml>=6.0.3",

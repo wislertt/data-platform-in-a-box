@@ -1,5 +1,5 @@
 import tomllib
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from enum import StrEnum
@@ -10,6 +10,7 @@ from typing import Annotated, Unpack
 import typer
 import yaml
 from bake import (
+    CliTask,
     Step,
     SteppedOptions,
     Steps,
@@ -19,6 +20,7 @@ from bake import (
     stepped_command,
 )
 from bakelib import (
+    BaseFactory,
     CiStep,
     EnvBakebook,
     EnvBakebooks,
@@ -37,7 +39,6 @@ from bakelib import (
     TestTier,
     ZervFlowFactory,
 )
-from bakelib.bakebooks.meta.bakebook import _ForeachOptions
 from bakelib.spaces.github_actions import ZERV_FLOW
 from bakelib_next.handoff import HandoffError, load_volumes, save_volumes
 from bakelib_next.pages import publish
@@ -55,8 +56,6 @@ from object_store import (
     store_running,
 )
 from object_store.naming import Bucket, bucket_name, load_platform_config
-
-from bakelib_next import GlossaryLayoutFactory
 
 OBJECT_STORE_LEAF = Path("undercurrents/platform/object-store")
 CORE_LEAVES = [OBJECT_STORE_LEAF]
@@ -119,7 +118,7 @@ dependencies = []
 
 [dependency-groups]
 dev = [
-  "bakefile[lib]>=0.0.105",
+  "bakefile[lib]>=0.0.156",
   "deptry>=0.24.0",
   "pytest-cov>=7.0.0",
   "pytest>=9.0.2",
@@ -127,7 +126,7 @@ dev = [
 ]
 
 [build-system]
-requires = ["uv_build>=0.11.0,<0.14"]
+requires = ["uv_build>=0.11.0,<0.15"]
 build-backend = "uv_build"
 
 [tool.deptry]
@@ -197,7 +196,7 @@ class BaseRootBakebook(
     MetaBakebook,
     PreCommitSpace,
     LocalMarkdownTrackerFactory,
-    GlossaryLayoutFactory,
+    BaseFactory,
     SecurityGitHubActionsSpace,
     RenovateSpace,
 ):
@@ -403,12 +402,9 @@ class BaseRootBakebook(
                 env=spawn_env(leaf),
             )
 
-    def _run_foreach(
-        self, name: str, command_args: list[str], options: _ForeachOptions
-    ) -> None:
+    def _before_foreach(self, name: str, tasks: Sequence[CliTask]) -> None:
         for leaf in CORE_LEAVES + JOB_LEAVES:
             self._sync_leaf(leaf)
-        super()._run_foreach(name, command_args, options)
 
     def _run_leaf(self, leaf: Path, *args: str) -> None:
         self._sync_leaf(leaf)
@@ -471,9 +467,16 @@ class BaseRootBakebook(
 
 
 def root_bakebook[B: BaseRootBakebook](cls: type[B]) -> B:
+    leaves = CORE_LEAVES + JOB_LEAVES
+    # the site has no `update`: its npm packages and image are raised by hand
+    updated = [str(leaf) for leaf in leaves if leaf != SITE_LEAF]
     return cls(
-        sub_bakebooks=list(map(str, CORE_LEAVES + JOB_LEAVES)),
-        foreach_commands={"lint": ForeachCommand(), "test": ForeachCommand()},
+        sub_bakebooks=list(map(str, leaves)),
+        foreach_commands={
+            "lint": ForeachCommand(),
+            "test": ForeachCommand(),
+            "update": ForeachCommand(args=["-f"], sub_bakebooks=updated, verbose=True),
+        },
     )
 
 
