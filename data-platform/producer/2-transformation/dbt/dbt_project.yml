@@ -1,0 +1,21 @@
+name: payments
+version: "0.0.0"
+profile: payments
+
+model-paths: [models]
+macro-paths: [macros]
+# dbt's default `tests` folder holds this leaf's pytest tests
+test-paths: [data_tests]
+
+flags:
+    send_anonymous_usage_stats: false
+
+models:
+    payments:
+        +materialized: table
+        +on_table_exists: replace
+        +views_enabled: false
+        stg:
+            +schema: stg
+        int:
+            +schema: int

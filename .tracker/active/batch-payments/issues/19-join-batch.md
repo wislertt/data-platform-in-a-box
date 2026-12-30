@@ -27,3 +27,6 @@ Risk: medium: first time all parts meet
 - [ ] `heavy-run bake measure 2-batch --logical-date 2026-01-01 --out FILE` is under the limit once ticket 10 is resolved. The number and the seconds per step are under Comments.
 
 ## Comments
+
+- From ticket 03: the stage must stop the Trino it starts itself. When a service of the project was already running, the cleanup of `bake e2e` covers core leaves only.
+- From ticket 15's review: with an enforced contract, dbt-trino runs `create or replace table`, then a separate `insert`. A failure between them leaves that table empty until the next run, so a failed dbt step means "rerun the day".

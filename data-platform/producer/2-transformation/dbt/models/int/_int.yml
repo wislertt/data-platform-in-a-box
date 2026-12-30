@@ -1,0 +1,80 @@
+version: 2
+
+models:
+    - name: int__payment_fx_converted
+      description: Each payment's amount in euros, at its logical date's rate.
+      config:
+          contract: { enforced: true }
+          meta: { owner: producer }
+      columns:
+          - name: payment_id
+            data_type: varchar
+            description: "The payment's id."
+            data_tests: [unique, not_null]
+          - name: amount_eur
+            data_type: decimal(14, 2)
+            description: "The amount in euros, rounded to cents."
+            data_tests: [not_null]
+          - name: units_per_eur
+            data_type: decimal(18, 8)
+            description: "The rate used."
+            data_tests: [not_null]
+          - name: fx_rate_date
+            data_type: date
+            description: "The ECB publication date of the rate used."
+            data_tests: [not_null]
+          - name: _logical_date
+            data_type: date
+            description: "The UTC day the payment was created."
+            data_tests: [not_null]
+          - name: _loaded_at
+            data_type: &timestamptz "{{ 'timestamp(6) with time zone' if target.type == 'trino' else 'timestamp with time zone' }}"
+            description: "The `--loaded-at` of the run that built the row."
+            data_tests: [not_null]
+          - name: _source
+            data_type: varchar
+            description: "The model that wrote the row."
+            data_tests: [not_null]
+
+unit_tests:
+    - name: the_euro_amount_is_rounded_to_cents
+      model: int__payment_fx_converted
+      given:
+          - input: ref('stg__payment')
+            rows:
+                - { payment_id: usd, amount: 100.00, currency: USD, _logical_date: "2026-01-02" }
+                - { payment_id: jpy, amount: 1000, currency: JPY, _logical_date: "2026-01-02" }
+                - { payment_id: eur, amount: 12.34, currency: EUR, _logical_date: "2026-01-02" }
+                - { payment_id: half_up, amount: 0.25, currency: CHF, _logical_date: "2026-01-02" }
+          - input: ref('stg__fx_rate')
+            rows:
+                - {
+                      currency: USD,
+                      units_per_eur: 1.1721,
+                      rate_date: "2026-01-02",
+                      _logical_date: "2026-01-02",
+                  }
+                - {
+                      currency: JPY,
+                      units_per_eur: 183.94,
+                      rate_date: "2026-01-02",
+                      _logical_date: "2026-01-02",
+                  }
+                - {
+                      currency: EUR,
+                      units_per_eur: 1,
+                      rate_date: "2026-01-02",
+                      _logical_date: "2026-01-02",
+                  }
+                - {
+                      currency: CHF,
+                      units_per_eur: 2,
+                      rate_date: "2026-01-02",
+                      _logical_date: "2026-01-02",
+                  }
+      expect:
+          rows:
+              - { payment_id: usd, amount_eur: 85.32 }
+              - { payment_id: jpy, amount_eur: 5.44 }
+              - { payment_id: eur, amount_eur: 12.34 }
+              - { payment_id: half_up, amount_eur: 0.13 }

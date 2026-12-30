@@ -1,0 +1,14 @@
+version: 2
+
+sources:
+    - name: raw
+      description: The landed source, one load per logical date, written by the batch ingestion jobs.
+      tables:
+          - name: oltp_payments
+            description: The payments created on each logical date.
+          - name: oltp_cards
+            description: A full copy of the cards on each logical date.
+          - name: oltp_merchants
+            description: A full copy of the merchants on each logical date.
+          - name: ecb_fx_rates
+            description: The ECB reference rates each logical date fetched, in units of the currency per euro.
