@@ -61,6 +61,8 @@ class Chain:
         monkeypatch.setenv("LOCAL_AWS_CONFIG", str(root / "aws-config"))
         self.root = loaded_bakebook(monkeypatch, REPO / "bakefile.py", "d")
         monkeypatch.setattr(type(self.root), "ctx", SimpleNamespace(run=self._run))
+        # a fresh checkout has no leaf .venv, so the root would record a `uv sync` too
+        monkeypatch.setattr(type(self.root), "_sync_leaf", lambda *_: None)
 
     def _docker_ps(
         self, command: list[str], **_: object
