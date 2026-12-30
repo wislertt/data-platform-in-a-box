@@ -123,9 +123,13 @@ class BaseRootBakebook(
         self.down(volumes=False)
         with exit_on_error(HandoffError):
             saved = save_volumes(
-                self._project(), to, busybox_image(self.image_registry)
+                self._project(),
+                to,
+                busybox_image(self.image_registry),
+                dry_run=self.ctx.dry_run,
             )
-        console.echo(f"saved volumes {', '.join(saved)} to {to}", highlight=False)
+        done = "would save" if self.ctx.dry_run else "saved"
+        console.echo(f"{done} volumes {', '.join(saved)} to {to}", highlight=False)
 
     @command(group_name="handoff", name="load")
     def handoff_load(
@@ -138,10 +142,14 @@ class BaseRootBakebook(
         """Replace the stopped core's volumes with the archives in `--from`; refuse while the core is running."""
         with exit_on_error(HandoffError):
             loaded = load_volumes(
-                self._project(), source, busybox_image(self.image_registry)
+                self._project(),
+                source,
+                busybox_image(self.image_registry),
+                dry_run=self.ctx.dry_run,
             )
+        done = "would load" if self.ctx.dry_run else "loaded"
         console.echo(
-            f"loaded volumes {', '.join(loaded)} from {source}", highlight=False
+            f"{done} volumes {', '.join(loaded)} from {source}", highlight=False
         )
 
     @command(group_name="leaf", name="new")

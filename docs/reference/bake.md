@@ -18,7 +18,7 @@ How this repo extends bake (the `bakefile` package: the `bake` CLI and the `bake
 - `@command(group_name="handoff", name="save")` makes `bake handoff save`.
 - A bakebook field reads the env var of the same name, upper-cased (pydantic settings): `compose_project_name` reads `COMPOSE_PROJECT_NAME`, with no parsing code.
 - A command fails cleanly with `console.error(..., markup=False)` then `raise typer.Exit(1)`. A raised exception prints a full traceback.
-- `bake -n <command>` prints the commands it would run without running them, the cheapest check of what a command does without Docker.
+- `bake -n <command>` prints the commands it would run without running them, the cheapest check of what a command does without Docker. `bake -n handoff save` and `bake -n handoff load` do need Docker running: they list the project's volumes to name them.
 
 ## Leaves
 
