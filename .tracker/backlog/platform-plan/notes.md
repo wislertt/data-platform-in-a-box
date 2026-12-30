@@ -1,4 +1,4 @@
-# e2e-data-platform-in-a-box: roadmap notes
+# data-platform-in-a-box: roadmap notes
 
 Status: needs-triage
 
