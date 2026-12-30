@@ -86,6 +86,8 @@ Lanes build against these. A builder who must change one edits this section in t
 | `sa_payments` | Postgres | own database `payments`                                                       |
 | `sa_spark`    | Postgres | `SELECT` on every table of database `payments`                                |
 
+Each Polaris principal may also list the namespaces of `pay`, which shows only their names.
+
 - Secrets are fixed local throwaways, `<name>-local-secret`, as the first attempt had: no GitHub secret, no file carried between stages.
 - The catalog has these properties: `polaris.config.namespace-custom-location.enabled=true` and `polaris.config.drop-with-purge.enabled=true`. The second is needed: Trino's `DROP TABLE` asks Polaris to purge, Polaris refuses a purge by default, and a dbt snapshot drops its staging table on every run ([Trino 484 source](https://github.com/trinodb/trino/blob/484/plugin/trino-iceberg/src/main/java/io/trino/plugin/iceberg/catalog/rest/TrinoRestCatalog.java), [Polaris 1.9.1 source](https://github.com/apache/polaris/blob/apache-polaris-1.9.1/polaris-core/src/main/java/org/apache/polaris/core/config/FeatureConfiguration.java)).
 - Trino has one catalog credential, so its principal is chosen at start: `sa-dbt` in `2-batch`, `sa-trino` in `5-site`. Trino's catalog is named `pay` too, from `pay.properties`.
