@@ -22,12 +22,50 @@ class Bucket:
     prefix: str
     platform: str | None = None
 
+    @property
+    def key(self) -> str:
+        """The bucket's name in a grant: `<prefix>[-<platform>]`."""
+        return f"{self.prefix}-{self.platform}" if self.platform else self.prefix
+
+
+@dataclass(frozen=True)
+class PolarisPrincipal:
+    name: str
+    write: tuple[str, ...] = ()
+    read: tuple[str, ...] = ()
+    table_drop: bool = False
+
+
+@dataclass(frozen=True)
+class StorePrincipal:
+    name: str
+    write: tuple[str, ...] = ()
+    vends: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class PostgresPrincipal:
+    name: str
+    owns: str | None = None
+    reads: str | None = None
+
 
 @dataclass(frozen=True)
 class PlatformConfig:
     business_unit: BusinessUnit
     bucket_suffix: str
     buckets: list[Bucket]
+    catalog: str
+    namespaces: tuple[str, ...]
+    polaris_principals: tuple[PolarisPrincipal, ...]
+    store_principals: tuple[StorePrincipal, ...]
+    postgres_principals: tuple[PostgresPrincipal, ...]
+
+
+def _check_known(who: str, kind: str, names: list[str], known: set[str]) -> None:
+    for name in names:
+        if name not in known:
+            raise ValueError(f"{who} grants on unknown {kind} {name!r}")
 
 
 def load_platform_config(path: Path = PLATFORM_FILE) -> PlatformConfig:
@@ -43,10 +81,37 @@ def load_platform_config(path: Path = PLATFORM_FILE) -> PlatformConfig:
         raise ValueError(
             f"bucket suffix {suffix!r} must be 4 lowercase letters or digits"
         )
+    buckets = [Bucket(**bucket) for bucket in raw["buckets"]]
+    bucket_keys = {bucket.key for bucket in buckets}
+    namespaces = tuple(raw["namespaces"])
+    for namespace in namespaces:
+        if namespace not in bucket_keys:
+            raise ValueError(f"namespace {namespace!r} has no bucket of its name")
+    principals = raw["principals"]
+    polaris = []
+    for name, grant in principals["polaris"].items():
+        write, read = grant.get("write", []), grant.get("read", [])
+        _check_known(name, "namespace", write + read, set(namespaces))
+        table_drop = grant.get("table_drop", False)
+        polaris.append(PolarisPrincipal(name, tuple(write), tuple(read), table_drop))
+    store = []
+    for name, grant in principals["store"].items():
+        write, vends = grant.get("write", []), grant.get("vends", [])
+        written = [target.split("/")[0] for target in write]
+        _check_known(name, "bucket", written + vends, bucket_keys)
+        store.append(StorePrincipal(name, tuple(write), tuple(vends)))
     return PlatformConfig(
         business_unit=business_unit,
         bucket_suffix=suffix,
-        buckets=[Bucket(**bucket) for bucket in raw["buckets"]],
+        buckets=buckets,
+        catalog=raw["catalog"],
+        namespaces=namespaces,
+        polaris_principals=tuple(polaris),
+        store_principals=tuple(store),
+        postgres_principals=tuple(
+            PostgresPrincipal(name, **grant)
+            for name, grant in principals["postgres"].items()
+        ),
     )
 
 

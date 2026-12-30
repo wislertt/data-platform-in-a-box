@@ -1,9 +1,45 @@
-# The business unit and bucket suffix in every resource name, and the platform's buckets.
+# The business unit and bucket suffix in every resource name, and the platform's buckets, catalog and access.
 business_unit:
     code: pay
     name: payments
 bucket_suffix: k3f9
 buckets:
     - prefix: raw
+    - prefix: int
+    - prefix: stg
+    - prefix: dim
+    - prefix: fact
+    - prefix: mart
     - prefix: exp
       platform: site
+catalog: pay
+# each namespace's location is the bucket of the same prefix
+namespaces: [raw, int, stg, dim, fact, mart]
+# who may do what, by the system that holds the login; a secret is `<name>-local-secret`
+principals:
+    # `write` and `read` name namespaces; `table_drop` adds TABLE_DROP to the written ones
+    polaris:
+        sa-spark:
+            write: [raw]
+        sa-dbt:
+            write: [int, stg, dim, fact, mart]
+            read: [raw]
+            table_drop: true
+        sa-trino:
+            read: [dim, fact, mart]
+    # `write` is a bucket or `bucket/keys`; `vends` names buckets whose table credentials it vends
+    store:
+        sa-polaris:
+            vends: [raw, int, stg, dim, fact, mart]
+        sa-spark:
+            write: [raw/ecb/*]
+        sa-site:
+            write: [exp-site]
+    # `owns` and `reads` name databases
+    postgres:
+        sa_polaris:
+            owns: polaris
+        sa_payments:
+            owns: payments
+        sa_spark:
+            reads: payments

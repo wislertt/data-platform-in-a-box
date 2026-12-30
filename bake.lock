@@ -42,8 +42,8 @@ editable.test_os = "ubuntu-latest"
 
 [managed-content.".gitignore"]
 template = "bakelib.spaces.base:gitignore"
-hash = "sha256:848922424d59efb127809c84f07241c8da9f850392e455c2d6ec507ffb5d5ed8"
-editable.repo = ".aws/\n"
+hash = "sha256:0b6c580bd3c11e3c1a274fee03b4cad561cf458f877bcd059a485ead789193c5"
+editable.repo = ".aws/\n.cache/\n.jars/\n.state/\n"
 
 [managed-content.".pre-commit-config.yaml"]
 template = "bakelib.spaces.git_hooks:pre-commit-config.yaml"

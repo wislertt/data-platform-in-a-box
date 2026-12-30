@@ -10,7 +10,7 @@ How this repo extends bake (the `bakefile` package: the `bake` CLI and the `bake
 
 ## Where this repo's bake code is
 
-- The root `bakefile.py` holds the bakebook class, its settings, the leaf lists and short commands. Longer code is in `scripts/bakefile/`: the stages of `bake e2e` in `stages.py`, the files of `bake leaf new` in `leaf_scaffold.py`, the test, lint and CI steps in `mixins/checks.py`.
+- The root `bakefile.py` holds the bakebook class, its settings, the leaf lists and short commands. Longer code is in `scripts/bakefile/`: `bake e2e` and its stages in `stages.py`, the files of `bake leaf new` in `leaf_scaffold.py`, the test, lint and CI steps in `mixins/checks.py`.
 - Import `scripts.bakefile` modules at the top of `bakefile.py`: bake takes the repo's folder off the import path once the file is loaded. No module there imports `bakefile.py`.
 
 ## Commands

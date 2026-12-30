@@ -1,5 +1,4 @@
 from collections.abc import Sequence
-from datetime import UTC, date, datetime
 from functools import partial
 from pathlib import Path
 from typing import Annotated, Unpack
@@ -30,13 +29,12 @@ from bakelib import (
     ZervFlowFactory,
 )
 from bakelib.spaces.github_actions import ZERV_FLOW
-from object_store import DEFAULT_OBJECT_STORE, S3_SERVICE, aws_config_path
+from object_store import DEFAULT_OBJECT_STORE, aws_config_path
 from platform_kit.compose import (
     Env,
     current_project,
     env_code,
     project_down_command,
-    service_running,
 )
 
 from scripts.bakefile.errors import exit_on_error
@@ -45,28 +43,40 @@ from scripts.bakefile.images import busybox_image
 from scripts.bakefile.leaf_scaffold import create_leaf
 from scripts.bakefile.locations import (
     BATCH_INGEST_LEAF,
+    DBT_LEAF,
     OBJECT_STORE_LEAF,
+    PAYMENTS_SERVICE_LEAF,
     PLATFORM_KIT_LEAF,
     REPO,
     SITE_LEAF,
+    TRINO_LEAF,
 )
 from scripts.bakefile.mixins.checks import ChecksMixin
+from scripts.bakefile.mixins.measure import MeasureMixin
+from scripts.bakefile.mixins.query import QueryMixin
+from scripts.bakefile.mixins.state import StateMixin
 from scripts.bakefile.mixins.zerv_flow import ZervFlowMixin
 from scripts.bakefile.pages import publish
-from scripts.bakefile.stages import (
-    Stage,
-    core_started_if_down,
-    stage_leaf_commands,
-    stages_to_run,
-)
+from scripts.bakefile.stages import CORE_SERVICES, ChainSettings
 
-CORE_LEAVES = [OBJECT_STORE_LEAF]
-JOB_LEAVES = [PLATFORM_KIT_LEAF, BATCH_INGEST_LEAF, SITE_LEAF]
+CORE_LEAVES = list(CORE_SERVICES)
+JOB_LEAVES = [
+    PLATFORM_KIT_LEAF,
+    BATCH_INGEST_LEAF,
+    SITE_LEAF,
+    TRINO_LEAF,
+    PAYMENTS_SERVICE_LEAF,
+    DBT_LEAF,
+]
 
 
 class BaseRootBakebook(
     ChecksMixin,
     ZervFlowMixin,
+    QueryMixin,
+    MeasureMixin,
+    StateMixin,
+    ChainSettings,
     EnvBakebook[GcpLandingZoneEnv],
     ZervFlowFactory,
     PythonSpace,
@@ -103,43 +113,6 @@ class BaseRootBakebook(
     def down(self, volumes: bool = False) -> None:
         """Stop the core's shared Compose project; with --volumes also delete its data."""
         self.ctx.run(project_down_command(self._project(), volumes))
-
-    @command()
-    def e2e(
-        self,
-        logical_date: Annotated[
-            str, typer.Option(help="The logical date to run, as YYYY-MM-DD")
-        ],
-        stage: Annotated[
-            Stage | None,
-            typer.Argument(help="Run only this stage (default: every stage)"),
-        ] = None,
-    ) -> None:
-        """Run the stages for one logical date, starting the core first if it is down and stopping it again only then."""
-        # the run's one wall clock read, passed into every job as `_loaded_at`
-        loaded_at = datetime.now(UTC)
-        try:
-            day = date.fromisoformat(logical_date)
-        except ValueError as error:
-            console.error(f"--logical-date: {error}", markup=False)
-            raise typer.Exit(1) from error
-        project = self._project()
-        with core_started_if_down(
-            service_running(project, S3_SERVICE),
-            up=lambda: self.ctx.run(["bake", "up"]),
-            down=lambda: self.down(volumes=False),
-        ):
-            for current in stages_to_run(stage):
-                console.echo(f"stage {current.value}", highlight=False)
-                for leaf, *args in stage_leaf_commands(
-                    current,
-                    day,
-                    loaded_at,
-                    env=self._env(),
-                    project=project,
-                    object_store=self.object_store,
-                ):
-                    self._run_leaf(leaf, *args)
 
     @command(group_name="handoff", name="save")
     def handoff_save(
@@ -244,8 +217,8 @@ class BaseRootBakebook(
 
 def root_bakebook[B: BaseRootBakebook](cls: type[B]) -> B:
     leaves = CORE_LEAVES + JOB_LEAVES
-    # the site has no `update`: its npm packages and image are raised by hand
-    updated = [str(leaf) for leaf in leaves if leaf != SITE_LEAF]
+    # no `update` there: their packages and images are raised by hand
+    updated = [str(x) for x in leaves if x not in (SITE_LEAF, PAYMENTS_SERVICE_LEAF)]
     return cls(
         sub_bakebooks=list(map(str, leaves)),
         foreach_commands={

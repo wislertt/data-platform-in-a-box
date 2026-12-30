@@ -1,4 +1,6 @@
-"""Choosing the root's bakebook from `ENV`, as root `bake` loads it."""
+"""What the root is made of: the bakebook `ENV` picks, and the core `bake up` starts."""
+
+import re
 
 import pytest
 
@@ -31,3 +33,25 @@ def test_each_env_has_its_own_site_folder(
     monkeypatch: pytest.MonkeyPatch, env: str | None, folder: str
 ) -> None:
     assert loaded_bakebook(monkeypatch, REPO / "bakefile.py", env).site_folder == folder
+
+
+def test_up_starts_the_object_store_then_postgres_then_polaris() -> None:
+    code, output = run_bake("-n", "up")
+
+    assert code == 0, output
+    started = re.findall(r"bake -C \S*/platform/(\S+) up", output)
+    assert started == ["object-store", "postgres", "polaris"]
+
+
+@pytest.mark.parametrize("env", ["d", "n", "p"])
+def test_each_env_has_the_default_settings_of_the_new_commands(
+    monkeypatch: pytest.MonkeyPatch, env: str
+) -> None:
+    for name in ("SIMULATOR_SEED", "ECB_SOURCE", "STATE_BACKEND", "STATE_DIR"):
+        monkeypatch.delenv(name, raising=False)
+
+    bakebook = loaded_bakebook(monkeypatch, REPO / "bakefile.py", env)
+
+    assert (bakebook.simulator_seed, bakebook.ecb_source) == (42, "")
+    assert bakebook.state_backend == "local"
+    assert bakebook.state_folder(env) == REPO / ".state" / env

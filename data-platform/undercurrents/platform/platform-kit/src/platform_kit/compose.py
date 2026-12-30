@@ -1,4 +1,5 @@
 import hashlib
+import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -97,10 +98,10 @@ class Compose:
     def address(
         self, service: str, container_port: int, env: dict[str, str] | None = None
     ) -> str:
-        """The `host:port` Compose bound to `service`'s port, for example `127.0.0.1:55012`."""
+        """The `host:port` Compose bound to `service`'s port, for example `127.0.0.1:55012`; `env` adds to the process environment."""
         result = subprocess.run(
             self.command("port", service, str(container_port)),
-            env=env,
+            env={**os.environ, **(env or {})},
             capture_output=True,
             text=True,
             check=True,

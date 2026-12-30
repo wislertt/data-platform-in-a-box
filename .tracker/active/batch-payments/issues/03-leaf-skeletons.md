@@ -1,6 +1,6 @@
 # 03: New leaves, config and command slots
 
-Status: ready-for-agent
+Status: resolved
 
 Blocked by: 02
 
@@ -27,10 +27,16 @@ Risk: low
 
 **Acceptance:**
 
-- [ ] `bake foreach lint` and `heavy-run bake foreach test` list and pass all nine leaves.
-- [ ] `heavy-run uv run pytest tests/e2e` passes.
-- [ ] `bake up` twice: the second run creates no bucket. `bake down` stops it.
-- [ ] `wc -l bakefile.py` is at most 300.
-- [ ] `git grep -n e2e-data-platform-in-a-box -- bakefile.py pyproject.toml uv.lock README.md tests` finds nothing.
+- [x] `bake foreach lint` and `heavy-run bake foreach test` list and pass all nine leaves.
+- [x] `heavy-run uv run pytest tests/e2e` passes.
+- [x] `bake up` twice: the second run creates no bucket. `bake down` stops it.
+- [x] `wc -l bakefile.py` is at most 300.
+- [x] `git grep -n e2e-data-platform-in-a-box -- bakefile.py pyproject.toml uv.lock README.md tests` finds nothing.
 
 ## Comments
+
+- 2026-12-30, implement run. All boxes passed on this branch. Outside "Owns": `bake lint` rewrote the `.gitignore` hash in `bake.lock`; the new tests sit in platform-kit's `test_bucket_names.py` and `test_compose.py`.
+    - The `trino` leaf's project is `trino-engine` (package `trino_engine`), since a project named `trino` cannot depend on the `trino` client of ticket 07. The folder stays `trino`.
+    - The "Root commands" settings live in `ChainSettings` (`stages.py`) and `StateMixin`. A lane's mixin can declare the root helpers it calls (`_project`, `_run_leaf`, `down`) under `if TYPE_CHECKING:`.
+- 2026-12-30, review fixes. `bakefile.py` is at 253 of 300 lines: `bake e2e` moved into `ChainSettings` in `stages.py`, which tickets 19 and 20 own.
+    - `bake e2e` stops only what was down before it started, also when `bake up` fails. When any service of the project was already running, it calls the own `down` of each core leaf that was down. That does not stop a service a stage starts, such as Trino: ticket 19's stage stops it itself.

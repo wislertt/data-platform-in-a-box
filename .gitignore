@@ -344,3 +344,6 @@ __marimo__/
 
 # Your own entries go below
 .aws/
+.cache/
+.jars/
+.state/
