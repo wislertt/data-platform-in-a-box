@@ -24,14 +24,14 @@ class ChecksMixin(PythonSpace):
                 self._test,
                 tests_paths=["tests/"],
                 coverage_report=False,
-                # the e2e test needs Docker and runs in its own CI job
-                extra_args="--ignore=tests/e2e",
+                # the e2e and acceptance tests need Docker and run in their own CI jobs
+                extra_args="--ignore=tests/e2e --ignore=tests/acceptance",
                 durations=durations if isinstance(durations, int) else None,
             ),
             at="test",
             tier="unit",
             fold=False,
-            help="Run the tests in tests/, without tests/e2e",
+            help="Run the tests in tests/, without tests/e2e and tests/acceptance",
         )
         return super()._get_test_steps(**options).add({"pytest-unit": unit})
 
