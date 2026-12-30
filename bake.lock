@@ -9,7 +9,8 @@ editable.repo = "    baseBranchPatterns: [\"develop\"],\n    // `bake update` ow
 
 [managed-content.".github/settings.yml"]
 template = "bakelib.spaces.github_settings:github-settings.yml"
-hash = "sha256:f55f17a71a7a7f2ced4f4fbc65c7427e4ef158d160eea07f336e76b158f5cda4"
+hash = "sha256:c9c102823fbdd7c6073ed929dfabe30067f3cc9e503da2589c11a922ef6ffe28"
+editable.labels = "    - name: \"deploy-d\"\n      color: \"0E8A16\"\n      description: \"Deploy this PR's site to d on GitHub Pages\"\n    - name: \"deploy-n\"\n      color: \"1D76DB\"\n      description: \"Deploy this PR's site to n on GitHub Pages\"\n    - name: \"deploy-p\"\n      color: \"B60205\"\n      description: \"Deploy this PR's site to p on GitHub Pages (needs approval)\"\n"
 
 [managed-content.".github/workflows/cd.yml"]
 template = "bakelib.spaces.github_actions:cd.yml"

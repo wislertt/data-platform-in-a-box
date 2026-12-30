@@ -19,6 +19,15 @@ labels:
       color: "ededed"
       description: "Added by semantic-release to its failed release issue"
     # your own labels go below
+    - name: "deploy-d"
+      color: "0E8A16"
+      description: "Deploy this PR's site to d on GitHub Pages"
+    - name: "deploy-n"
+      color: "1D76DB"
+      description: "Deploy this PR's site to n on GitHub Pages"
+    - name: "deploy-p"
+      color: "B60205"
+      description: "Deploy this PR's site to p on GitHub Pages (needs approval)"
 
 rulesets:
     # your own rulesets go below
