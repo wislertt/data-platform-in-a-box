@@ -139,7 +139,7 @@ Dependency health and secrets
 
 Repo
 
-- Repo `wislertt/e2e-data-platform-in-a-box`, public, tracker in `.tracker/` (bakefile's local markdown tracker).
+- Repo `wislertt/data-platform-in-a-box`, public, tracker in `.tracker/` (bakefile's local markdown tracker).
 - PR order: see "PRs" above. A walking skeleton (PR 16) runs the chain end to end on the object store alone and deploys it; deploys (10), state (11) and the daily schedule (15) build on it, so CI and CD are complete before the components that later fill the stubs in. The P0 milestone (17) comes last. The mirror and Renovate come once there are images worth keeping current.
 - One leaf, one repo: each Python leaf has its own `pyproject.toml`; the root links them with `[tool.uv.sources]` path sources (`editable = true`), no uv workspace. A component's leaf folder holds its sub bakebook, its Compose service and its tests.
 - CI follows one pattern: only `ci.yml` (pull requests) and `cd.yml` (push to `main`, dispatch, schedules) start work, plus `semantic-pull-request.yml` and `security.yml`; every other workflow is `workflow_call` only. CI cancels a superseded run; CD never cancels.
