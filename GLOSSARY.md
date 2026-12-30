@@ -13,8 +13,8 @@ The source systems that create data while running the business; in real life ano
 _Avoid_: source layer, upstream
 
 **Producer**:
-The data platform: it turns generated data into data products. Not a message-queue producer.
-_Avoid_: pipeline (for the whole platform)
+The part of the data platform that turns generated data into data products. Not a message-queue producer.
+_Avoid_: pipeline
 
 **Consumer**:
 Whatever uses the data products: a public site, analysts, a fraud model, a question-answering tool.

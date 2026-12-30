@@ -24,7 +24,7 @@ dev = [
 
 [tool.deptry]
 # each leaf is its own project and declares its own dependencies
-extend_exclude = ["producer", "undercurrents"]
+extend_exclude = ["data-platform/producer", "data-platform/undercurrents"]
 known_first_party = ["scripts"]
 
 [tool.deptry.package_module_name_map]
@@ -35,10 +35,10 @@ pythonpath = ["."]
 
 [tool.ty.src]
 # each leaf type-checks against its own environment through `bake foreach lint`
-exclude = ["producer", "undercurrents"]
+exclude = ["data-platform/producer", "data-platform/undercurrents"]
 
 [tool.uv]
 package = false
 
 [tool.uv.sources]
-object-store = { path = "undercurrents/platform/object-store", editable = true }
+object-store = { path = "data-platform/undercurrents/platform/object-store", editable = true }

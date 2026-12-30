@@ -2,7 +2,7 @@
 
 Checked 2026-12-13 against primary sources (Apache Spark 4.3.0 docs and source, Apache Flink docs, release notes and FLIP-265, PyIceberg, Polars and DuckDB docs, PyPI, ECB pages and files). Every version and date below is from the source on that day.
 
-The batch ingest leaf `producer/1-ingestion/batch-ingest` is planned as PySpark (the architecture's leaf list and stack table, and the README's "Why this language here"). Today it is a pyarrow stub. The stack table rejects Polars/DuckDB and Daft/Ray for batch compute without a stated reason. Its first job ingests ECB FX rates into `raw` Iceberg.
+The batch ingest leaf `data-platform/producer/1-ingestion/batch-ingest` is planned as PySpark (the architecture's leaf list and stack table, and the README's "Why this language here"). Today it is a pyarrow stub. The stack table rejects Polars/DuckDB and Daft/Ray for batch compute without a stated reason. Its first job ingests ECB FX rates into `raw` Iceberg.
 
 ## The question
 

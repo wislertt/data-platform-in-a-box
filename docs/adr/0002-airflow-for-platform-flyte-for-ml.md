@@ -6,7 +6,7 @@ Two kinds of work need orchestration: the platform's daily pipelines, one logica
 
 ## Decision
 
-Airflow 3 orchestrates the platform from `undercurrents/orchestration/`, starting in P1; P0 has no orchestrator and `bake` runs the stub jobs. Flyte runs the AI/ML layer from `consumer/ml/`, owned by the ML side, and Airflow triggers it when the day's facts are published.
+Airflow 3 orchestrates the platform from `data-platform/undercurrents/orchestration/`, starting in P1; P0 has no orchestrator and `bake` runs the stub jobs. Flyte runs the AI/ML layer from `data-platform/consumer/ml/`, owned by the ML side, and Airflow triggers it when the day's facts are published.
 
 Not built yet: Airflow arrives in P1, Flyte in P4. Whether Flyte stays is still open: its local setup runs Kubernetes inside Docker, the heaviest part of the stack, and it barely appears in job postings.
 
@@ -14,4 +14,4 @@ Not built yet: Airflow arrives in P1, Flyte in P4. Whether Flyte stays is still 
 
 - **Dagster.** Rejected: Prefect agreed to acquire it in July 2026, so its future is unclear.
 - **Prefect, Kestra, Temporal.** Rejected for Airflow; no reason beyond the pick was recorded.
-- **One orchestrator for both.** Rejected: the ML layer is a consumer with its own owner, so its workflows live with it in `consumer/ml/`.
+- **One orchestrator for both.** Rejected: the ML layer is a consumer with its own owner, so its workflows live with it in `data-platform/consumer/ml/`.

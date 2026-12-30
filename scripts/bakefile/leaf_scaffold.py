@@ -4,7 +4,7 @@ from pathlib import Path
 import typer
 from bake import Context, console, spawn_env
 
-from scripts.bakefile.locations import REPO
+from scripts.bakefile.locations import DATA_PLATFORM, REPO
 
 LEAF_PYPROJECT = """\
 [project]
@@ -72,8 +72,14 @@ def new_leaf_files(leaf: Path, description: str, python: str) -> dict[Path, str]
     }
 
 
+def leaf_group(leaf: Path) -> str:
+    """The folder of `leaf` that the root excludes name: its top-level folder, or the one under `data-platform/`."""
+    depth = 2 if leaf.parts[0] == DATA_PLATFORM.name else 1
+    return Path(*leaf.parts[:depth]).as_posix()
+
+
 def root_excludes_missing(root_pyproject: dict, group: str) -> list[str]:
-    """The root `pyproject.toml` keys whose exclude list lacks the top-level folder `group`."""
+    """The root `pyproject.toml` keys whose exclude list lacks the folder `group`."""
     keys = {
         "tool.ty.src.exclude": root_pyproject["tool"]["ty"]["src"]["exclude"],
         "tool.deptry.extend_exclude": root_pyproject["tool"]["deptry"][
@@ -96,12 +102,13 @@ def create_leaf(ctx: Context, path: Path, description: str) -> None:
         (leaf / name).write_text(text)
     ctx.run(["uv", "lock"], cwd=leaf, env=spawn_env(leaf))
     root_pyproject = tomllib.loads((REPO / "pyproject.toml").read_text())
+    group = leaf_group(path)
     steps = [
         f'add Path("{path}") to CORE_LEAVES or JOB_LEAVES in bakefile.py',
         "write the leaf's first test under tests/; until then its `bake test` runs nothing",
     ] + [
-        f'add "{path.parts[0]}" to {key} in the root pyproject.toml'
-        for key in root_excludes_missing(root_pyproject, path.parts[0])
+        f'add "{group}" to {key} in the root pyproject.toml'
+        for key in root_excludes_missing(root_pyproject, group)
     ]
     console.echo(f"created {path}; left to do:", highlight=False)
     for step in steps:
