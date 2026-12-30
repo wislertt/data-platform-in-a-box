@@ -180,7 +180,7 @@ Infrastructure names follow `<resource-type>-<env-code>-<description>` from Goog
 | Bucket                             | `bkt-<env>-<bu>-<prefix>[-<platform>]-<suffix>` | `bkt-p-pay-raw-k3f9`, `bkt-p-pay-log-airflow-k3f9`, `bkt-d-pay-tfstate-k3f9` |
 | Store user, Polaris principal      | `sa-<description>`                              | `sa-spark`, `sa-trino`                                                       |
 | Postgres role                      | `sa_<description>`                              | `sa_debezium`, `sa_airflow`                                                  |
-| Kafka topic                        | `<bu>.<source>.<entity>.v<n>`                   | `pay.cdc.transactions.v1`, `pay.cdc.transactions.v1.dlq`                     |
+| Kafka topic                        | `<bu>.<source>.<entity>.v<n>`                   | `pay.cdc.payments.v1`, `pay.cdc.payments.v1.dlq`                             |
 | Polaris catalog, Iceberg namespace | business unit code, data prefix                 | `pay`; `raw`, `int`, `stg`, `fact`, `dim`, `mart`                            |
 | Iceberg table                      | `<prefix>.<name>` (see "Data prefixes")         | `raw.oltp_payments`, `fact.payment`, `dim.card`                              |
 | Grafana folder                     | readable title                                  | `Payments Streaming`                                                         |
@@ -544,7 +544,7 @@ Masker (`p` to `d`):
 
 - Driven by the data contracts: the fields marked PII decide the method per column, so masking follows the governance metadata instead of a separate list.
 - Same schema, joins intact: card numbers get deterministic tokenization (same card, same token, so joins and fraud features still work); names and emails get seeded Faker values; amounts and timestamps stay real so fraud patterns survive.
-- Sampling keeps whole customers with all their cards and transactions (referential integrity).
+- Sampling keeps whole customers with all their cards and payments (referential integrity).
 - Boundary test: after masking, scan `d` for any of `p`'s raw card numbers or emails; a hit fails the run.
 
 ### Scale and stress runs

@@ -43,6 +43,9 @@ _Avoid_: logical date (for the day a run processes)
 
 ### Business
 
+**The business**:
+A payment company that handles card payments between customers and merchants, checks them for fraud and pays the merchants.
+
 **Payment**:
 One attempt by a customer to pay a merchant with a card, in any currency.
 
