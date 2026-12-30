@@ -196,6 +196,15 @@ class BaseRootBakebook(
         """Print the URL and login of the running object store's web console."""
         self._run_leaf(OBJECT_STORE_LEAF, "console")
 
+    def _get_excluded_folders(self) -> set[str]:
+        """The folders `bake clean` and `bake setup-dev` keep: also the snapshots of `bake state`."""
+        folders = [REPO / ".state", self.state_folder(self._env()).resolve()]
+        return super()._get_excluded_folders() | {
+            f"/{folder.relative_to(REPO)}"
+            for folder in folders
+            if REPO in folder.parents
+        }
+
     def _sync_leaf(self, leaf: Path) -> None:
         """Create a Python leaf's environment when it has none."""
         if (leaf / "pyproject.toml").exists() and not (leaf / ".venv").exists():
