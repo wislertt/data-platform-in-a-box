@@ -1,0 +1,10 @@
+# The Spark image by tag and digest, and the jars its job loads, from Maven Central, each by its SHA-256.
+images:
+    spark: apache/spark:4.1.4-java21-python3@sha256:847f91f8bb2f28d632064dfe632d423020f8fd60b27c7704c0e5bf5b0c6432c7
+jars:
+    - coordinates: org.apache.iceberg:iceberg-spark-runtime-4.1_2.13:1.12.0
+      sha256: 3123c3798af642dd537230923548e013ef41cc28b6626e5225808cf5670a0f82
+    - coordinates: org.apache.iceberg:iceberg-aws-bundle:1.12.0
+      sha256: dd7e49ffa4ac9b215bed846581991259e3aec9bb2fa08d6cec029c46cd66d957
+    - coordinates: org.postgresql:postgresql:42.7.15
+      sha256: 9776fca62dfc84f312d5c1aff9791f6f3cf56d518a8eca4a3a8dca7a95ef8881

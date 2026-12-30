@@ -16,9 +16,11 @@ AWS_CONFIG_ENV = {
 }
 
 
-def bake(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
+def bake(
+    *args: str, cwd: Path, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     """Run `bake` as a developer would, in the session's own Compose project and AWS config."""
-    env = {
+    own = {
         k: v
         for k, v in os.environ.items()
         if k not in ("VIRTUAL_ENV", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE")
@@ -28,7 +30,12 @@ def bake(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
         **AWS_CONFIG_ENV,
     }
     return subprocess.run(
-        ["bake", *args], cwd=cwd, env=env, capture_output=True, text=True, check=False
+        ["bake", *args],
+        cwd=cwd,
+        env=own | (env or {}),
+        capture_output=True,
+        text=True,
+        check=False,
     )
 
 
