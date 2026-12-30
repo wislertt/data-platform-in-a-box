@@ -4,7 +4,7 @@ from pathlib import Path
 
 import yaml
 
-from object_store.compose import Env
+from platform_kit.compose import Env
 
 PLATFORM_FILE = Path(__file__).parent / "platform.yaml"
 BUSINESS_UNIT_CODE = re.compile(r"[a-z][a-z0-9]{2}")

@@ -1,6 +1,6 @@
 # 02: Shared platform code in platform-kit
 
-Status: ready-for-agent
+Status: resolved
 
 Blocked by: none
 
@@ -26,8 +26,15 @@ Risk: low
 
 **Acceptance:**
 
-- [ ] `bake lint`, `bake test` and `heavy-run bake foreach test` pass.
-- [ ] `heavy-run uv run pytest tests/e2e` passes with its tests unchanged.
-- [ ] `git grep -nE "from object_store\.(naming|images|compose)" -- '*.py'` finds only store-specific names inside the object store leaf.
+- [x] `bake lint`, `bake test` and `heavy-run bake foreach test` pass.
+- [x] `heavy-run uv run pytest tests/e2e` passes with its tests unchanged.
+- [x] `git grep -nE "from object_store\.(naming|images|compose)" -- '*.py'` finds only store-specific names inside the object store leaf.
 
 ## Comments
+
+2026-12-30, builder: done on `platform-kit`. `bake lint`, `bake test` (68), `bake foreach lint` and `bake foreach test` (4 leaves) and `tests/e2e` (5, unchanged) passed.
+
+- `platform-kit` is in `JOB_LEAVES`, the one leaf list without an `up` step.
+- One file outside "Owns": `docs/reference/architecture.md`, where the path of `platform.yaml` and two module names follow the move, because `bake lint` fails on the old path.
+- For ticket 22: `architecture.md` "Layout" does not list `platform-kit` yet, and its `network` sentence still says both values come from `object_store`.
+- `batch-ingest` and the site's `bakefile.py` needed no change: neither imports the moved code.

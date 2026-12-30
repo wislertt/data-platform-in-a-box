@@ -6,8 +6,6 @@ from pathlib import Path
 
 import yaml
 
-PIN_FILE = Path(__file__).parent / "images.yaml"
-ENV_FILE = PIN_FILE.parent / ".env.images"
 COMPOSE_FILE = re.compile(r"(docker-)?compose([.-].*)?\.ya?ml")
 IMAGE_VARIABLE = re.compile(r"\$\{(IMAGE_[A-Z0-9_]+):\?[^}]*\}")
 SKIPPED_DIRS = {"node_modules"}
@@ -39,8 +37,8 @@ def parse_ref(key: str, ref: str) -> Image:
     return Image(key=key, repository=repository, tag=tag, digest=digest)
 
 
-def load_images(path: Path = PIN_FILE) -> list[Image]:
-    pins = yaml.safe_load(path.read_text())
+def load_images(pin_file: Path) -> list[Image]:
+    pins = yaml.safe_load(pin_file.read_text())
     return [parse_ref(key, ref) for key, ref in pins["images"].items()]
 
 
@@ -48,8 +46,13 @@ def render_env(images: list[Image], registry: str) -> str:
     return "".join(f"{image.env_name}={image.ref(registry)}\n" for image in images)
 
 
-def write_env(registry: str, output: Path = ENV_FILE) -> None:
-    output.write_text(render_env(load_images(), registry))
+def env_file(pin_file: Path) -> Path:
+    """Where `write_env` writes the image env file of the leaf that owns `pin_file`."""
+    return pin_file.parent / ".env.images"
+
+
+def write_env(pin_file: Path, registry: str) -> None:
+    env_file(pin_file).write_text(render_env(load_images(pin_file), registry))
 
 
 def compose_files(root: Path) -> Iterator[Path]:

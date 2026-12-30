@@ -19,6 +19,7 @@ Risk: low
 - `bake e2e` starts the core when any core service is down. A leaf whose service does not exist yet counts as up, so the chain keeps working while lanes build.
 - `platform.yaml` gets the buckets, catalog, namespaces and principals of the spec. `bake up` then creates all seven buckets.
 - One empty mixin class per command group, already in the root bakebook, so lanes fill `query.py`, `measure.py` and `state.py` and never touch `bakefile.py`. Settings of the spec's "Root commands" are declared here.
+- `platform_kit.compose.Compose.address` merges its `env` over `os.environ`, with a test: today `env` replaces the whole environment, so a leaf passing only its password loses `PATH`. This one file of platform-kit is yours too.
 
 **Port:** `undercurrents/platform/core/config.py` (principals) from `origin/backup/p0-foundations`.
 

@@ -30,14 +30,13 @@ from bakelib import (
     ZervFlowFactory,
 )
 from bakelib.spaces.github_actions import ZERV_FLOW
-from object_store import (
-    DEFAULT_OBJECT_STORE,
+from object_store import DEFAULT_OBJECT_STORE, S3_SERVICE, aws_config_path
+from platform_kit.compose import (
     Env,
-    aws_config_path,
     current_project,
     env_code,
     project_down_command,
-    store_running,
+    service_running,
 )
 
 from scripts.bakefile.errors import exit_on_error
@@ -47,6 +46,7 @@ from scripts.bakefile.leaf_scaffold import create_leaf
 from scripts.bakefile.locations import (
     BATCH_INGEST_LEAF,
     OBJECT_STORE_LEAF,
+    PLATFORM_KIT_LEAF,
     REPO,
     SITE_LEAF,
 )
@@ -61,7 +61,7 @@ from scripts.bakefile.stages import (
 )
 
 CORE_LEAVES = [OBJECT_STORE_LEAF]
-JOB_LEAVES = [BATCH_INGEST_LEAF, SITE_LEAF]
+JOB_LEAVES = [PLATFORM_KIT_LEAF, BATCH_INGEST_LEAF, SITE_LEAF]
 
 
 class BaseRootBakebook(
@@ -125,7 +125,7 @@ class BaseRootBakebook(
             raise typer.Exit(1) from error
         project = self._project()
         with core_started_if_down(
-            store_running(project),
+            service_running(project, S3_SERVICE),
             up=lambda: self.ctx.run(["bake", "up"]),
             down=lambda: self.down(volumes=False),
         ):

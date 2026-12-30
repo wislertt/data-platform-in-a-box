@@ -4,22 +4,20 @@ from pathlib import Path
 import typer
 from bake import command, console
 from bakelib import EnvBakebook, EnvBakebooks, GcpLandingZoneEnv, PythonSpace
+from platform_kit.compose import Env, current_project, env_code, project_network
+from platform_kit.images import write_env
+from platform_kit.naming import platform_buckets
 
 from object_store import (
     DEFAULT_OBJECT_STORE,
     IN_NETWORK_S3_ENDPOINT,
-    Compose,
-    Env,
+    StoreCompose,
     aws_config_path,
-    current_project,
-    env_code,
     get_store,
-    project_network,
     write_aws_config,
 )
 from object_store.buckets import create_buckets, s3_client
-from object_store.images import write_env
-from object_store.naming import platform_buckets
+from object_store.compose import PIN_FILE
 
 
 class BaseObjectStoreBakebook(EnvBakebook[GcpLandingZoneEnv], PythonSpace):
@@ -31,7 +29,7 @@ class BaseObjectStoreBakebook(EnvBakebook[GcpLandingZoneEnv], PythonSpace):
     def _env(self) -> Env:
         return env_code(self.env)
 
-    def _compose(self) -> Compose:
+    def _compose(self) -> StoreCompose:
         project = current_project(
             self._env(), Path(__file__).parent, self.compose_project_name
         )
@@ -40,13 +38,13 @@ class BaseObjectStoreBakebook(EnvBakebook[GcpLandingZoneEnv], PythonSpace):
         except ValueError as error:
             console.error(str(error), markup=False)
             raise typer.Exit(1) from error
-        return Compose(project, store)
+        return StoreCompose(project, store)
 
     @command()
     def up(self) -> None:
         """Write the image env file, start the object store named by OBJECT_STORE, wait until it is healthy, write `.aws/config` for it, and create the platform's missing buckets for ENV."""
         compose = self._compose()
-        write_env(self.image_registry)
+        write_env(PIN_FILE, self.image_registry)
         self.ctx.run(compose.up_command(), env=compose.env())
         s3_address = compose.s3_address()
         write_aws_config(

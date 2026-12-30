@@ -19,10 +19,12 @@ from helpers import (
     new_project,
     services,
 )
+from platform_kit.compose import service_running
+from platform_kit.images import load_images
+from platform_kit.naming import platform_buckets
 
-from object_store import store_running
-from object_store.images import ENV_FILE, load_images
-from object_store.naming import platform_buckets
+from object_store import S3_SERVICE
+from object_store.compose import ENV_FILE, PIN_FILE
 
 
 def test_put_then_get_returns_the_same_bytes(store_run: StoreRun) -> None:
@@ -140,11 +142,11 @@ def test_a_leaf_down_keeps_another_components_containers_and_root_down_stops_the
     assert services(project["COMPOSE_PROJECT_NAME"]) == []
 
 
-def test_store_running_is_true_only_for_a_project_whose_store_runs(
+def test_service_running_is_true_only_for_a_project_whose_store_runs(
     store_run: StoreRun,
 ) -> None:
-    assert store_running(store_run.project)
-    assert not store_running(new_project())
+    assert service_running(store_run.project, S3_SERVICE)
+    assert not service_running(new_project(), S3_SERVICE)
 
 
 def test_network_prints_the_network_and_the_s3_endpoint_containers_reach(
@@ -155,7 +157,7 @@ def test_network_prints_the_network_and_the_s3_endpoint_containers_reach(
         "network": f"{store_run.project}_default",
         "s3_endpoint": "http://store:9000",
     }
-    [store_image] = load_images()
+    [store_image] = load_images(PIN_FILE)
     reached = subprocess.run(
         ["docker", "run", "--rm", "--network", printed["network"]]
         + ["--entrypoint", "curl", store_image.upstream_ref]

@@ -18,6 +18,7 @@ Risk: low
 - In `architecture.md`, any old repo name or page address still there becomes `data-platform-in-a-box`. The topic name and the word "payments" are already right.
 - Seeds `05` to `09`, `11` and `14` in `p0/prs/` are deleted once nothing in them is lost. A leftover worth keeping moves to `notes.md`.
 - ADRs and `CONTRIBUTING.md` stay as they are. They are on the owner's list.
+- In `architecture.md`, from ticket 02's review: Layout lists `platform-kit`; the root reads `project_network` from `platform_kit`, not `object_store`; `JOB_LEAVES` also holds libraries.
 
 **Port:** nothing.
 

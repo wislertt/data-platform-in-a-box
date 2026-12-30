@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from object_store.naming import load_platform_config, platform_buckets
+from platform_kit.naming import load_platform_config, platform_buckets
 
 
 def write_config(tmp_path: Path, code: str = "abc", suffix: str = "x1y2") -> Path:

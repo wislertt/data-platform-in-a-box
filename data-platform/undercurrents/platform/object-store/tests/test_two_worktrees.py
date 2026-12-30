@@ -9,15 +9,14 @@ from typing import Any, cast
 
 import pytest
 from helpers import LEAF, bake_ok, store_under_test
-
-from object_store import (
-    Compose,
+from platform_kit.compose import (
     Env,
-    ObjectStore,
     project_down_command,
     project_name,
     worktree_root,
 )
+
+from object_store import ObjectStore, StoreCompose
 from object_store.buckets import s3_client
 
 BUCKET = "raw-worktree"
@@ -26,7 +25,7 @@ BUCKET = "raw-worktree"
 @dataclass(frozen=True)
 class Worktree:
     root: Path
-    compose: Compose
+    compose: StoreCompose
 
     def bake(self, *args: str) -> None:
         bake_ok(*args, cwd=self.root)
@@ -57,7 +56,7 @@ def running_projects() -> set[str]:
     return {project["Name"] for project in json.loads(result.stdout or "[]")}
 
 
-def remove_project(compose: Compose) -> None:
+def remove_project(compose: StoreCompose) -> None:
     subprocess.run(
         project_down_command(compose.project, volumes=True),
         capture_output=True,
@@ -72,7 +71,7 @@ def add_worktree(
     stack.callback(git, "worktree", "prune")
     stack.callback(git, "worktree", "remove", "--force", str(path))
     root = worktree_root(path)
-    compose = Compose(project_name(env, root), store)
+    compose = StoreCompose(project_name(env, root), store)
     stack.callback(remove_project, compose)
     return Worktree(root, compose)
 

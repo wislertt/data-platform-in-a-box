@@ -4,14 +4,9 @@ from datetime import date, datetime
 from enum import StrEnum
 from pathlib import Path
 
-from object_store import (
-    IN_NETWORK_S3_ENDPOINT,
-    Compose,
-    Env,
-    get_store,
-    project_network,
-)
-from object_store.naming import Bucket, bucket_name, load_platform_config
+from object_store import IN_NETWORK_S3_ENDPOINT, StoreCompose, get_store
+from platform_kit.compose import Env, project_network
+from platform_kit.naming import Bucket, bucket_name, load_platform_config
 
 from scripts.bakefile.locations import BATCH_INGEST_LEAF, SITE_LEAF, built_site_dir
 
@@ -56,7 +51,7 @@ def stage_leaf_commands(
     raw_bucket = bucket_name(env, Bucket("raw"), config)
     match stage:
         case Stage.batch:
-            compose = Compose(project, get_store(object_store))
+            compose = StoreCompose(project, get_store(object_store))
             yield (
                 BATCH_INGEST_LEAF,
                 "write-hello",

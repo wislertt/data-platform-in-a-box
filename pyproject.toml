@@ -9,6 +9,7 @@ requires-python = ">=3.15"
 dependencies = [
   "bakefile[lib]>=0.0.156",
   "object-store",
+  "platform-kit",
   "pyyaml>=6.0.3",
   "typer>=0.29.3"
 ]
@@ -42,3 +43,4 @@ package = false
 
 [tool.uv.sources]
 object-store = { path = "data-platform/undercurrents/platform/object-store", editable = true }
+platform-kit = { path = "data-platform/undercurrents/platform/platform-kit", editable = true }

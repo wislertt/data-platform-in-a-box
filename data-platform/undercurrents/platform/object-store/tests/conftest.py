@@ -9,17 +9,17 @@ from helpers import (
     services,
     store_under_test,
 )
+from platform_kit.naming import platform_buckets
 
-from object_store import Compose
+from object_store import StoreCompose
 from object_store.buckets import s3_client
-from object_store.naming import platform_buckets
 
 
 @pytest.fixture(scope="session")
 def store_run() -> Iterator[StoreRun]:
     try:
         bake_in_project("up")
-        compose = Compose(PROJECT, store_under_test())
+        compose = StoreCompose(PROJECT, store_under_test())
         s3 = s3_client(compose.store, compose.s3_address())
         s3.create_bucket(Bucket=MARKER_BUCKET)
         s3.put_object(Bucket=MARKER_BUCKET, Key="marker", Body=b"kept")
