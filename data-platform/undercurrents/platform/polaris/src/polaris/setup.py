@@ -32,7 +32,11 @@ READ = (
 WRITE = (*READ, "TABLE_CREATE", "TABLE_WRITE_PROPERTIES", "TABLE_WRITE_DATA")
 MANAGEMENT = "/api/management/v1"
 
-Grant = tuple[str, tuple[str, ...], str]
+UNAUTHORIZED = 401
+FORBIDDEN = 403
+
+# a grant as Polaris's API spells it, which for a table also has its name
+Grant = dict[str, Any]
 
 
 def setup(url: str, config: PlatformConfig, env: Env) -> list[str]:
@@ -64,18 +68,23 @@ def _catalog(api: PolarisApi, name: str, locations: dict[str, str]) -> Iterator[
     path = f"{MANAGEMENT}/catalogs/{name}"
     current = api.find(path)
     if current is None:
-        api.call(
-            "POST",
-            f"{MANAGEMENT}/catalogs",
-            {
-                "catalog": {
-                    "name": name,
-                    "type": "INTERNAL",
-                    "properties": properties,
-                    "storageConfigInfo": storage,
-                }
-            },
-        )
+        catalog = {
+            "name": name,
+            "type": "INTERNAL",
+            "properties": properties,
+            "storageConfigInfo": storage,
+        }
+        try:
+            api.call("POST", f"{MANAGEMENT}/catalogs", {"catalog": catalog})
+        except PolarisError as error:
+            if error.status != FORBIDDEN:
+                raise
+            raise PolarisError(
+                f"{error}. Polaris's bootstrap stopped before it gave root its grants."
+                " Run `drop schema polaris_schema cascade` in the `polaris` database,"
+                " then `bake up`; `bake down --volumes` would delete the payments too.",
+                error.status,
+            ) from None
         yield f"created catalog {name}"
         return
     have = current["storageConfigInfo"]
@@ -119,7 +128,9 @@ def _namespace(
 def _can_log_in(api: PolarisApi, name: str) -> bool:
     try:
         token(api.url, name, local_secret(name))
-    except PolarisError:
+    except PolarisError as error:
+        if error.status != UNAUTHORIZED:
+            raise
         return False
     return True
 
@@ -137,23 +148,26 @@ def _principal(api: PolarisApi, principal: PolarisPrincipal) -> Iterator[str]:
         yield f"set the login of principal {name}"
 
 
-def _wanted_grants(principal: PolarisPrincipal) -> set[Grant]:
-    """Each grant as (scope type, namespace, privilege)."""
+def _wanted_grants(principal: PolarisPrincipal) -> list[Grant]:
     write = (*WRITE, "TABLE_DROP") if principal.table_drop else WRITE
-    grants: set[Grant] = {("catalog", (), "NAMESPACE_LIST")}
-    for namespaces, privileges in ((principal.write, write), (principal.read, READ)):
-        grants |= {
-            ("namespace", (namespace,), privilege)
+    return [
+        {"type": "catalog", "privilege": "NAMESPACE_LIST"},
+        *(
+            {"type": "namespace", "namespace": [namespace], "privilege": privilege}
+            for namespaces, privileges in (
+                (principal.write, write),
+                (principal.read, READ),
+            )
             for namespace in namespaces
             for privilege in privileges
-        }
-    return grants
+        ),
+    ]
 
 
-def _body(grant: Grant) -> dict[str, Any]:
-    kind, namespace, privilege = grant
-    scope = {"namespace": list(namespace)} if namespace else {}
-    return {"grant": {"type": kind, **scope, "privilege": privilege}}
+def _scope(grant: Grant, catalog: str) -> str:
+    """What `grant` is on, for example `raw` or `raw.ecb_rates`."""
+    names = [value for key, value in grant.items() if key.endswith("Name")]
+    return ".".join([*grant.get("namespace", ()), *names]) or catalog
 
 
 def _grants(
@@ -182,18 +196,19 @@ def _grants(
         yield f"assigned catalog role {catalog_role} to {role}"
 
     path = f"{catalog_roles}/{catalog_role}/grants"
-    have: set[Grant] = {
-        (g["type"], tuple(g.get("namespace", ())), g["privilege"])
-        for g in api.call("GET", path)["grants"]
-    }
+    have: list[Grant] = api.call("GET", path)["grants"]
     wanted = _wanted_grants(principal)
-    for grant in sorted(wanted - have):
-        api.call("PUT", path, _body(grant))
-        yield f"granted {grant[2]} on {'.'.join(grant[1]) or catalog} to {name}"
+    for grant in wanted:
+        if grant not in have:
+            api.call("PUT", path, {"grant": grant})
+            yield f"granted {grant['privilege']} on {_scope(grant, catalog)} to {name}"
     # a narrowed `platform.yaml` must narrow a used catalog too
-    for grant in sorted(have - wanted):
-        api.call("POST", path, _body(grant))
-        yield f"revoked {grant[2]} on {'.'.join(grant[1]) or catalog} from {name}"
+    for grant in have:
+        if grant not in wanted:
+            api.call("POST", path, {"grant": grant})
+            yield (
+                f"revoked {grant['privilege']} on {_scope(grant, catalog)} from {name}"
+            )
 
 
 def _names(api: PolarisApi, path: str) -> set[str]:

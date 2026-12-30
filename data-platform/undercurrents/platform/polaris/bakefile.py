@@ -5,7 +5,6 @@ from pathlib import Path
 import typer
 from bake import command, console
 from bakelib import EnvBakebook, EnvBakebooks, GcpLandingZoneEnv, PythonSpace
-from object_store import DEFAULT_OBJECT_STORE, get_store
 from platform_kit.compose import current_project, env_code
 from platform_kit.images import write_env
 from platform_kit.naming import load_platform_config
@@ -28,13 +27,12 @@ class BasePolarisBakebook(EnvBakebook[GcpLandingZoneEnv], PythonSpace):
 
     image_registry: str = ""
     compose_project_name: str = ""
-    object_store: str = DEFAULT_OBJECT_STORE
 
     def _polaris(self) -> PolarisCompose:
         project = current_project(
             env_code(self.env), Path(__file__).parent, self.compose_project_name
         )
-        return PolarisCompose(project, get_store(self.object_store))
+        return PolarisCompose(project)
 
     @command()
     def up(self) -> None:
@@ -42,6 +40,9 @@ class BasePolarisBakebook(EnvBakebook[GcpLandingZoneEnv], PythonSpace):
         polaris = self._polaris()
         write_env(PIN_FILE, self.image_registry)
         self.ctx.run(polaris.up_command(), env=polaris.env())
+        # a dry run may find a running container, and must not write to it
+        if self.ctx.dry_run:
+            return
         with polaris_errors_exit():
             made = setup(polaris.url(), load_platform_config(), env_code(self.env))
         for line in made or ["nothing changed"]:

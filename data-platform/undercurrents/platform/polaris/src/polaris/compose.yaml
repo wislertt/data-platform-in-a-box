@@ -23,9 +23,9 @@ services:
             POLARIS_REALM_CONTEXT_REALMS: POLARIS
             QUARKUS_OTEL_SDK_DISABLED: "true"
             AWS_REGION: us-east-1
-            # TODO: ticket 06 replaces the store's root key with the sa-polaris user
-            AWS_ACCESS_KEY_ID: ${STORE_ROOT_USER:?run bake up}
-            AWS_SECRET_ACCESS_KEY: ${STORE_ROOT_SECRET:?run bake up}
+            # the store user Polaris vends table credentials with
+            AWS_ACCESS_KEY_ID: sa-polaris
+            AWS_SECRET_ACCESS_KEY: ${STORE_SECRET:?run bake up}
         ports:
             - "127.0.0.1::8181"
         healthcheck:

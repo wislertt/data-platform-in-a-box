@@ -43,6 +43,9 @@ class BasePostgresBakebook(EnvBakebook[GcpLandingZoneEnv], PythonSpace):
         postgres = self._postgres()
         write_env(PIN_FILE, self.image_registry)
         self.ctx.run(postgres.up_command(), env=postgres.env())
+        # a dry run may find a running container, and must not write to it
+        if self.ctx.dry_run:
+            return
         with psql_errors_exit():
             made = provision(postgres, load_platform_config().postgres_principals)
         for line in made or ["nothing changed"]:

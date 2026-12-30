@@ -1,6 +1,7 @@
 import os
 import subprocess
 from collections.abc import Iterator
+from typing import Any
 
 import pyarrow as pa
 import pytest
@@ -14,6 +15,7 @@ from helpers import (
     new_project,
     store_under_test,
 )
+from object_store import store_secret
 from platform_kit.images import env_file
 from pyiceberg.exceptions import ForbiddenError
 from pyiceberg.table import Table
@@ -41,7 +43,7 @@ def write_table(project: str, principal: str, name: str) -> Table:
 
 
 def root_api(project: str) -> PolarisApi:
-    url = PolarisCompose(project, store_under_test()).url()
+    url = PolarisCompose(project).url()
     return PolarisApi(url, "root", local_secret("root"))
 
 
@@ -152,14 +154,68 @@ def test_up_finishes_a_setup_that_stopped_half_way(platform: Platform) -> None:
     assert "polaris: nothing changed" in bake_ok("up", project=platform.project)
 
 
-def test_up_revokes_a_grant_the_config_does_not_give(platform: Platform) -> None:
-    api = root_api(platform.project)
-    grant = {"type": "namespace", "namespace": ["raw"], "privilege": "TABLE_DROP"}
-    api.call(
-        "PUT", f"{CATALOG_PATH}/catalog-roles/cr-sa-spark/grants", {"grant": grant}
+@pytest.mark.parametrize(
+    ("grant", "scope"),
+    [
+        ({"type": "namespace", "namespace": ["raw"]}, "raw"),
+        (
+            {"type": "table", "namespace": ["raw"], "tableName": "kept_by_spark"},
+            "raw.kept_by_spark",
+        ),
+    ],
+    ids=["namespace", "table"],
+)
+def test_up_revokes_a_grant_the_config_does_not_give(
+    platform: Platform, raw_table: str, grant: dict[str, Any], scope: str
+) -> None:
+    root_api(platform.project).call(
+        "PUT",
+        f"{CATALOG_PATH}/catalog-roles/cr-sa-spark/grants",
+        {"grant": {**grant, "privilege": "TABLE_DROP"}},
     )
     printed = bake_ok("up", project=platform.project)
-    assert "polaris: revoked TABLE_DROP on raw from sa-spark" in printed
+    assert f"polaris: revoked TABLE_DROP on {scope} from sa-spark" in printed
+    assert "polaris: nothing changed" in bake_ok("up", project=platform.project)
+
+
+def test_each_role_holds_exactly_these_grants(platform: Platform) -> None:
+    api = root_api(platform.project)
+    roles = f"{CATALOG_PATH}/catalog-roles"
+    found = {
+        role["name"]: sorted(
+            ".".join([*grant.get("namespace", [CATALOG]), grant["privilege"]])
+            for grant in api.call("GET", f"{roles}/{role['name']}/grants")["grants"]
+        )
+        for role in api.call("GET", roles)["roles"]
+        if role["name"] != "catalog_admin"
+    }
+    read = {
+        "NAMESPACE_READ_PROPERTIES",
+        "TABLE_LIST",
+        "TABLE_READ_PROPERTIES",
+        "TABLE_READ_DATA",
+    }
+    write = {*read, "TABLE_CREATE", "TABLE_WRITE_PROPERTIES", "TABLE_WRITE_DATA"}
+    transform = {*write, "TABLE_DROP"}
+    table = {
+        "cr-sa-spark": {"raw": write},
+        "cr-sa-dbt": {
+            "raw": read,
+            "int": transform,
+            "stg": transform,
+            "dim": transform,
+            "fact": transform,
+            "mart": transform,
+        },
+        "cr-sa-trino": {"dim": read, "fact": read, "mart": read},
+    }
+    assert found == {
+        role: sorted(
+            ["pay.NAMESPACE_LIST"]
+            + [f"{on}.{privilege}" for on, held in grants.items() for privilege in held]
+        )
+        for role, grants in table.items()
+    }
 
 
 def test_no_login_is_printed_logged_or_in_a_command_line(platform: Platform) -> None:
@@ -179,7 +235,7 @@ def test_no_login_is_printed_logged_or_in_a_command_line(platform: Platform) -> 
     assert len(inspected) == 2
     names = ("root", "sa_polaris", "sa-spark", "sa-dbt", "sa-trino")
     secrets = [local_secret(name) for name in names]
-    secrets.append(store_under_test().root_secret)
+    secrets += [store_secret("sa-polaris"), store_under_test().root_secret]
     texts = [platform.first_up, platform.second_up, logs, *inspected]
     # the message must not show the secret it found
     leaked = sum(secret in text for secret in secrets for text in texts)

@@ -58,7 +58,7 @@ def bake_ok(*args: str, project: str, cwd: Path = LEAF) -> str:
 
 def compose(project: str, *args: str) -> str:
     """What a Compose command of the leaf's own file prints in `project`."""
-    polaris = PolarisCompose(project, store_under_test())
+    polaris = PolarisCompose(project)
     command = ["docker", "compose", "--project-name", project]
     command += ["--env-file", str(env_file(PIN_FILE))]
     command += ["--file", str(LEAF / "src/polaris/compose.yaml"), *args]
@@ -84,7 +84,7 @@ class HostCatalog(RestCatalog):
 
 def catalog(project: str, principal: str) -> HostCatalog:
     """The catalog as `principal` would reach it, with the storage credentials Polaris vends."""
-    url = PolarisCompose(project, store_under_test()).url()
+    url = PolarisCompose(project).url()
     rest = HostCatalog(
         principal,
         uri=f"{url}/api/catalog",

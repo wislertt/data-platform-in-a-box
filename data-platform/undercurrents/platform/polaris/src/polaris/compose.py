@@ -2,7 +2,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from object_store import ObjectStore
+from object_store import store_secret
 from platform_kit.compose import Compose
 from platform_kit.images import env_file
 
@@ -23,7 +23,6 @@ class PolarisCompose:
     """The Polaris of one Compose project, with the logins its Compose file takes."""
 
     project: str
-    store: ObjectStore
 
     def _compose(self) -> Compose:
         return Compose(self.project, COMPOSE_FILE, env_file(PIN_FILE))
@@ -33,8 +32,7 @@ class PolarisCompose:
             **os.environ,
             "POLARIS_DB_PASSWORD": local_secret("sa_polaris"),
             "POLARIS_ROOT_SECRET": local_secret(ROOT),
-            "STORE_ROOT_USER": self.store.root_user,
-            "STORE_ROOT_SECRET": self.store.root_secret,
+            "STORE_SECRET": store_secret("sa-polaris"),
         }
 
     def up_command(self) -> list[str]:

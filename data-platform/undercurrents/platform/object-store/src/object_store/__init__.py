@@ -6,6 +6,7 @@ from object_store.store import (
     ObjectStore,
     get_store,
 )
+from object_store.users import StoreUser, store_secret, store_users
 
 __all__ = [
     "DEFAULT_OBJECT_STORE",
@@ -13,7 +14,10 @@ __all__ = [
     "S3_SERVICE",
     "ObjectStore",
     "StoreCompose",
+    "StoreUser",
     "aws_config_path",
     "get_store",
+    "store_secret",
+    "store_users",
     "write_aws_config",
 ]

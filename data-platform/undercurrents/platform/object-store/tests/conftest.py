@@ -18,7 +18,7 @@ from object_store.buckets import s3_client
 @pytest.fixture(scope="session")
 def store_run() -> Iterator[StoreRun]:
     try:
-        bake_in_project("up")
+        first_up = bake_in_project("up")
         compose = StoreCompose(PROJECT, store_under_test())
         s3 = s3_client(compose.store, compose.s3_address())
         s3.create_bucket(Bucket=MARKER_BUCKET)
@@ -27,9 +27,12 @@ def store_run() -> Iterator[StoreRun]:
             s3.put_object(Bucket=bucket, Key="marker", Body=b"kept")
         before = services(PROJECT)
         buckets_before = s3.list_buckets()["Buckets"]
-        bake_in_project("up")
+        second_up = bake_in_project("up")
         yield StoreRun(
             project=PROJECT,
+            s3_address=compose.s3_address(),
+            first_up=first_up,
+            second_up=second_up,
             s3=s3,
             before_second_up=before,
             after_second_up=services(PROJECT),

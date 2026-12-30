@@ -1,5 +1,6 @@
 """Polaris's REST APIs, as one principal."""
 
+import http.client
 import json
 import urllib.error
 import urllib.parse
@@ -11,9 +12,9 @@ TIMEOUT_SECONDS = 30
 
 
 class PolarisError(Exception):
-    """A request Polaris refused."""
+    """A request Polaris refused, or did not answer: then `status` is None."""
 
-    def __init__(self, message: str, status: int) -> None:
+    def __init__(self, message: str, status: int | None) -> None:
         super().__init__(message)
         self.status = status
 
@@ -27,6 +28,11 @@ def _send(request: urllib.request.Request) -> dict[str, Any]:
         raise PolarisError(
             f"{request.method} {request.selector}: {error.code} {error.reason}",
             error.code,
+        ) from None
+    except (OSError, http.client.HTTPException) as error:
+        raise PolarisError(
+            f"{request.method} {request.selector}: no answer from Polaris ({error})",
+            None,
         ) from None
     return json.loads(raw) if raw else {}
 

@@ -1,4 +1,5 @@
 import os
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,7 +15,12 @@ from object_store.store import (
 
 PIN_FILE = Path(__file__).parent / "images.yaml"
 ENV_FILE = env_file(PIN_FILE)
+TOOLS_SERVICE = "store-tools"
 IN_NETWORK_S3_ENDPOINT = f"http://{S3_SERVICE}:{S3_CONTAINER_PORT}"
+
+
+class StoreToolError(Exception):
+    """What the store's tools container said when a script failed."""
 
 
 @dataclass(frozen=True)
@@ -39,6 +45,26 @@ class StoreCompose:
 
     def down_command(self, volumes: bool) -> list[str]:
         return self._compose().down_command(volumes)
+
+    def run_tool(self, script: str, *args: str, stdin: str = "") -> str:
+        """What the shell `script` printed in the store's tools container; a secret goes in `stdin`, never in `args`."""
+        result = subprocess.run(
+            self._compose().command(
+                "run", "--rm", "--no-deps", "-T", "--entrypoint", "sh",
+                TOOLS_SERVICE, "-c", script, "sh", *args,
+            ),
+            input=stdin,
+            env=self.env(),
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+        )  # fmt: skip
+        if result.returncode != 0:
+            said = result.stderr.strip()
+            for secret in filter(None, (stdin.strip(), self.store.root_secret)):
+                said = said.replace(secret, "***")
+            raise StoreToolError(f"setting up {self.store.name} failed: {said}")
+        return result.stdout
 
     def s3_address(self) -> str:
         """The `host:port` Compose bound to the store's S3 port, for example `127.0.0.1:55012`."""

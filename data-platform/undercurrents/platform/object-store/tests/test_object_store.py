@@ -63,7 +63,11 @@ def test_a_second_up_leaves_the_platform_buckets_and_their_objects_alone(
 
 
 def test_up_with_env_n_creates_buckets_named_for_n(store_run: StoreRun) -> None:
-    bake_in_project("up", env={"ENV": "n"})
+    try:
+        bake_in_project("up", env={"ENV": "n"})
+    finally:
+        # the users' policies name one env's buckets, and the other tests use d
+        bake_in_project("up")
     names = [bucket["Name"] for bucket in store_run.s3.list_buckets()["Buckets"]]
     assert set(platform_buckets("n")) <= set(names)
     assert all(name.startswith("bkt-n-") for name in platform_buckets("n"))
@@ -157,7 +161,7 @@ def test_network_prints_the_network_and_the_s3_endpoint_containers_reach(
         "network": f"{store_run.project}_default",
         "s3_endpoint": "http://store:9000",
     }
-    [store_image] = load_images(PIN_FILE)
+    [store_image, _] = load_images(PIN_FILE)
     reached = subprocess.run(
         ["docker", "run", "--rm", "--network", printed["network"]]
         + ["--entrypoint", "curl", store_image.upstream_ref]
