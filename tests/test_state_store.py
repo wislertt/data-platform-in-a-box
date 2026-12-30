@@ -680,9 +680,10 @@ def test_state_pull_restores_what_state_push_saved(
 
 
 def test_a_push_after_a_pull_that_failed_half_way_is_refused_until_a_pull_finishes(
-    docker: FakeDocker, folder: Path
+    docker: FakeDocker, folder: Path, tmp_path: Path
 ) -> None:
-    push_state(docker, folder, *DAYS[:3])
+    push(StateStore(LocalBackend(folder), "d"), tmp_path, *DAYS[:2])
+    push_state(docker, folder, DAYS[2])
     docker.fail_on(f"{PROJECT}_store:/volume ")
     code, output = state(docker, folder, "pull")
     assert code == 1
@@ -758,9 +759,10 @@ def test_a_pull_of_another_projects_snapshot_needs_any_project(
 
 
 def test_a_push_on_a_corrupt_newest_snapshot_keeps_the_good_ones_and_the_core(
-    docker: FakeDocker, folder: Path
+    docker: FakeDocker, folder: Path, tmp_path: Path
 ) -> None:
-    push_state(docker, folder, *DAYS[:3])
+    push(StateStore(LocalBackend(folder), "d"), tmp_path, *DAYS[:2])
+    push_state(docker, folder, DAYS[2])
     cut_in_half(folder / NAMES[2])
     docker.start_core()
 

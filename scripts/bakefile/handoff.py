@@ -31,6 +31,10 @@ class HandoffError(RuntimeError):
     """A handoff refused to run or failed; the message says why."""
 
 
+class NothingRemovedError(HandoffError):
+    """A load stopped before it changed any volume."""
+
+
 @dataclass(frozen=True)
 class Saved:
     """What `save_volumes` wrote: the project, and each volume's name by its key in the Compose file."""
@@ -63,7 +67,7 @@ def save_volumes(
         if not dry_run:
             _refuse_while_running(project, "save")
         volumes = _volumes(project)
-        if UNFINISHED in volumes:
+        if _is_marked(project):
             raise HandoffError(_incomplete(project))
         if not volumes:
             raise HandoffError(f"Compose project {project} has no volumes to save")
@@ -136,12 +140,15 @@ def load_volumes(
     }
     with nullcontext() if dry_run else _project_locked(project):
         _refuse_while_running(project, "load")
-        current = [name for key, name in _volumes(project).items() if key != UNFINISHED]
+        current = list(_volumes(project).values())
         _refuse_unsafe_names(project, list(volumes.values()), current)
         _require_image(image, dry_run)
-        unfinished = f"{project}_{UNFINISHED}"
-        _create(unfinished, project, UNFINISHED, dry_run)
+        whole = not _is_marked(project)
+        # without the project's label, so only this module removes it, never `docker compose down --volumes`
+        _change(["docker", "volume", "create", _mark(project)], dry_run)
         try:
+            if whole and current:
+                _remove_first(project, current.pop(0), dry_run)
             for name in current:
                 _change(["docker", "volume", "rm", name], dry_run)
             for key, name in sorted(volumes.items()):
@@ -154,7 +161,13 @@ def load_volumes(
                 with archive.open("rb") as stdin:
                     _docker(command, stdin=stdin)
             _refuse_while_running(project, "finish the load")
-            _change(["docker", "volume", "rm", unfinished], dry_run)
+            if not dry_run and _volumes(project) != volumes:
+                raise HandoffError(
+                    "another command changed the volumes during the load"
+                )
+            _change(["docker", "volume", "rm", _mark(project)], dry_run)
+        except NothingRemovedError:
+            raise
         except BaseException:
             console.error(_incomplete(project), markup=False)
             raise
@@ -166,16 +179,67 @@ def _refuse_unsafe_names(project: str, wanted: list[str], current: list[str]) ->
     twice = {name for name in wanted if wanted.count(name) > 1}
     if twice:
         raise HandoffError(f"two archives would fill volume {', '.join(sorted(twice))}")
-    every = _docker(["docker", "volume", "ls", "--format", "{{.Name}}"]).split()
-    foreign = sorted((set(wanted) & set(every)) - set(current))
+    foreign = sorted((set(wanted) & _every_volume()) - set(current))
     if foreign:
         raise HandoffError(
             f"volume {', '.join(foreign)} exists and is not one of Compose project"
-            f" {project}'s; no volume removed"
+            f" {project}'s; no volume removed. See whose it is with"
+            f" `docker volume inspect {foreign[0]}`; when nobody needs its data,"
+            f" remove it with `docker volume rm {foreign[0]}`, then try again"
         )
-    for name in current:
-        if _docker(["docker", "ps", "-a", "-q", "--filter", f"volume={name}"]).split():
-            raise HandoffError(f"a container uses volume {name}; no volume removed")
+    if held := _held(current):
+        raise HandoffError(f"no volume removed: {held}")
+
+
+def _held(volumes: list[str]) -> str:
+    """The first of `volumes` that a container uses and how to free it, or "" when all are free."""
+    for name in volumes:
+        users = _docker(
+            ["docker", "ps", "--all", "--filter", f"volume={name}"]
+            + ["--format", "{{.Names}}"]
+        ).split()
+        if users:
+            return (
+                f"container {', '.join(users)} uses volume {name}; when you no longer"
+                f" need it, remove it with `docker rm --force {' '.join(users)}`,"
+                " then try again"
+            )
+    return ""
+
+
+def _remove_first(project: str, name: str, dry_run: bool) -> None:
+    """Remove the first volume of a load into whole volumes; when a container took it, nothing changed, so drop the mark."""
+    try:
+        _change(["docker", "volume", "rm", name], dry_run)
+    except HandoffError as error:
+        # any other failed removal may have deleted part of the volume's files
+        if held := _held([name]):
+            _docker(["docker", "volume", "rm", _mark(project)])
+            raise NothingRemovedError(f"no volume removed: {held}") from error
+        raise
+
+
+@contextmanager
+def deleting_volumes(project: str) -> Generator[None]:
+    """Refuse every save and load of `project` while the block deletes its volumes; then raise if one is left, else drop the mark of an unfinished load."""
+    with _project_locked(project):
+        yield
+        if left := list(_volumes(project).values()):
+            raise HandoffError(
+                _held(left)
+                or f"volume {', '.join(left)} is still there; run `bake down --volumes` again"
+            )
+        if _is_marked(project):
+            _docker(["docker", "volume", "rm", _mark(project)])
+
+
+def _mark(project: str) -> str:
+    """The volume that exists while the volumes of `project` may be incomplete."""
+    return f"{project}_{UNFINISHED}"
+
+
+def _is_marked(project: str) -> bool:
+    return _mark(project) in _every_volume()
 
 
 def _incomplete(project: str) -> str:
@@ -193,7 +257,7 @@ def _project_locked(project: str) -> Generator[None]:
     lock = LOCKS / f"{project}.lock"
     lock.touch()
     refusal = HandoffError(
-        f"another command is saving or loading Compose project {project};"
+        f"another command is saving, loading or deleting the volumes of Compose project {project};"
         " try again when it ends"
     )
     with exclusive(lock, refusal):
@@ -263,13 +327,18 @@ def _require_image(image: str, dry_run: bool) -> None:
         raise HandoffError(f"no volume removed: {error}") from error
 
 
+def _every_volume() -> set[str]:
+    return set(_docker(["docker", "volume", "ls", "--format", "{{.Name}}"]).split())
+
+
 def _volumes(project: str) -> dict[str, str]:
-    """Every volume of `project`, its name by its key in the Compose file."""
+    """Every volume of `project` but its mark, its name by its key in the Compose file."""
     lines = _docker(
         ["docker", "volume", "ls", "--filter", f"label={PROJECT_LABEL}={project}"]
         + ["--format", f'{{{{.Name}}}} {{{{.Label "{VOLUME_LABEL}"}}}}']
     ).splitlines()
-    return {key: name for name, key in (line.split(" ", 1) for line in lines)}
+    named = (line.split(" ", 1) for line in lines)
+    return {key: name for name, key in named if name != _mark(project)}
 
 
 def _tar(image: str, mount: str, *args: str) -> list[str]:

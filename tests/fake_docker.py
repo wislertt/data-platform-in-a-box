@@ -1,29 +1,18 @@
-"""A `docker` whose volumes are folders, for tests that need no Docker; run as a script it is that `docker`."""
+"""A `docker` whose volumes are folders, for tests that need no Docker."""
 
-import io
 import json
 import os
 import subprocess
 import sys
 import tarfile
 import time
-from itertools import pairwise
 from pathlib import Path
 
-from tests.helpers import REPO, run_bake
+from tests import fake_docker_command
+from tests.fake_docker_command import PROJECT_LABEL, VOLUME_LABEL, tar_of
+from tests.helpers import REPO, bake_env, run_bake
 
-PROJECT_LABEL = "com.docker.compose.project"
-VOLUME_LABEL = "com.docker.compose.volume"
-
-
-def tar_of(content: str) -> bytes:
-    """What `tar -cf - .` writes for a volume holding one file, `day`."""
-    data = io.BytesIO()
-    with tarfile.open(fileobj=data, mode="w") as tar:
-        info = tarfile.TarInfo("day")
-        info.size = len(content)
-        tar.addfile(info, io.BytesIO(content.encode()))
-    return data.getvalue()
+__all__ = ["FakeDocker", "tar_of"]
 
 
 class FakeDocker:
@@ -33,7 +22,7 @@ class FakeDocker:
         self.folder = folder
         (folder / "volumes").mkdir(parents=True)
         (folder / "docker").write_text(
-            f'#!/bin/sh\nPYTHONPATH="{REPO}" exec "{sys.executable}" "{__file__}" "{folder}" "$@"\n'
+            f'#!/bin/sh\nexec "{sys.executable}" "{fake_docker_command.__file__}" "{folder}" "$@"\n'
         )
         (folder / "docker").chmod(0o755)
 
@@ -68,6 +57,19 @@ class FakeDocker:
     def hold(self, volume: str) -> None:
         """Have a container of no project use `volume`."""
         (self.folder / "held").write_text(volume)
+
+    def hold_on(self, words: str, volume: str) -> None:
+        """Have a container take `volume` just as the command that holds `words` starts."""
+        (self.folder / "hold-on").write_text(words)
+        (self.folder / "hold-next").write_text(volume)
+
+    def let_go(self) -> None:
+        """End what `hold` started."""
+        (self.folder / "held").unlink()
+
+    def run(self, *args: str) -> None:
+        """Run a `docker` command of the user's, outside `bake`."""
+        subprocess.run([self.folder / "docker", *args], check=True)
 
     def go_offline(self) -> None:
         (self.folder / "offline").touch()
@@ -108,109 +110,8 @@ class FakeDocker:
         return subprocess.Popen(
             ["bake", *args],
             cwd=REPO,
-            env=os.environ | self.settings(project, **env),
+            env=bake_env(self.settings(project, **env)),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
         )
-
-
-def option(args: list[str], name: str, start: str) -> str | None:
-    """The value of the option `name` that starts with `start`, without that start."""
-    for flag, value in pairwise(args):
-        if flag == name and value.startswith(start):
-            return value.removeprefix(start)
-    return None
-
-
-def fail(message: str) -> None:
-    sys.exit(f"fake docker: {message}")
-
-
-def list_volumes(volumes: Path, args: list[str]) -> None:
-    project = option(args, "--filter", f"label={PROJECT_LABEL}=")
-    for volume in sorted(volumes.iterdir()):
-        labels = json.loads((volume / "labels").read_text())
-        if project in (None, labels.get(PROJECT_LABEL)):
-            key = f" {labels.get(VOLUME_LABEL, '')}" if project else ""
-            print(volume.name + key)
-
-
-def list_containers(folder: Path, args: list[str]) -> None:
-    held = folder / "held"
-    volume = option(args, "--filter", "volume=")
-    if volume is None and (folder / "containers").exists():
-        print("c0ffee")
-    if volume is not None and held.exists() and held.read_text() == volume:
-        print("beef")
-
-
-def remove_volume(folder: Path, name: str) -> None:
-    held = folder / "held"
-    if held.exists() and held.read_text() == name:
-        fail(f"{name} is in use")
-    volume = folder / "volumes" / name
-    for path in volume.iterdir():
-        path.unlink()
-    volume.rmdir()
-
-
-def create_volume(volumes: Path, args: list[str]) -> None:
-    [name] = [arg for before, arg in pairwise(args) if "--label" not in (before, arg)]
-    if (volumes / name).exists():
-        return
-    (volumes / name).mkdir()
-    labels = [arg for arg in args if arg.startswith("com.")]
-    (volumes / name / "labels").write_text(
-        json.dumps(dict(label.split("=", 1) for label in labels))
-    )
-    (volumes / name / "content").write_bytes(tar_of(""))
-
-
-def run_container(folder: Path, args: list[str]) -> None:
-    if (folder / "offline").exists():
-        fail("no such host")
-    mount = option(args, "-v", "")
-    if mount is None:
-        return
-    content = folder / "volumes" / mount.split(":")[0] / "content"
-    if "-xf" in args:
-        content.write_bytes(sys.stdin.buffer.read())
-    else:
-        sys.stdout.buffer.write(content.read_bytes())
-
-
-def main(folder: Path, args: list[str]) -> None:
-    line = " ".join(args)
-
-    def hit(fault: str) -> bool:
-        path = folder / fault
-        return path.exists() and path.read_text() in line
-
-    if hit("pause"):
-        (folder / "paused").touch()
-        while (folder / "pause").exists():
-            time.sleep(0.05)
-    if hit("start"):
-        (folder / "containers").touch()
-    if hit("fail"):
-        fail("told to fail")
-    match args:
-        case ["ps", *_]:
-            list_containers(folder, args)
-        case ["compose", "--project-name", _, "down", *_]:
-            (folder / "containers").unlink(missing_ok=True)
-        case ["volume", "ls", *_]:
-            list_volumes(folder / "volumes", args)
-        case ["volume", "rm", name]:
-            remove_volume(folder, name)
-        case ["volume", "create", *_]:
-            create_volume(folder / "volumes", args[1:])
-        case ["run", *_]:
-            run_container(folder, args)
-        case _:
-            fail(line)
-
-
-if __name__ == "__main__":
-    main(Path(sys.argv[1]), sys.argv[2:])

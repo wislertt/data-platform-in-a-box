@@ -316,5 +316,5 @@ Departures from this spec go here.
     - `bake state push` and `bake state pull` refuse when the newest snapshot was saved from another Compose project, so two worktrees that share one `STATE_DIR` cannot delete or restore each other's state. `--any-project` accepts it, to move state between machines.
     - `bake state push` refuses a project with no volumes. Otherwise three pushes after `bake down --volumes` would delete every good snapshot.
     - `bake state push` refuses while the newest snapshot cannot be restored. `bake state rollback --yes` deletes that one.
-    - After a pull or `bake handoff load` that did not finish, `bake state push` and `bake handoff save` refuse until one finishes or `bake down --volumes` runs.
+    - After a pull or `bake handoff load` that did not finish, `bake state push` and `bake handoff save` refuse until one finishes or `bake down --volumes` deletes every volume.
     - `bake state rollback` and `bake state reset` without `--yes` exit 0 when nothing is saved, since there is nothing to delete.

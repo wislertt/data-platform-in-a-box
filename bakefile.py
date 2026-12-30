@@ -39,7 +39,12 @@ from platform_kit.compose import (
 )
 
 from scripts.bakefile.errors import exit_on_error
-from scripts.bakefile.handoff import HandoffError, load_volumes, save_volumes
+from scripts.bakefile.handoff import (
+    HandoffError,
+    deleting_volumes,
+    load_volumes,
+    save_volumes,
+)
 from scripts.bakefile.images import busybox_image
 from scripts.bakefile.leaf_scaffold import create_leaf
 from scripts.bakefile.locations import (
@@ -114,7 +119,13 @@ class BaseRootBakebook(
     @command()
     def down(self, volumes: bool = False) -> None:
         """Stop the core's shared Compose project; with --volumes also delete its data."""
-        self.ctx.run(project_down_command(self._project(), volumes))
+        project = self._project()
+        down = project_down_command(project, volumes)
+        if not volumes or self.ctx.dry_run:
+            self.ctx.run(down)
+            return
+        with exit_on_error(HandoffError), deleting_volumes(project):
+            self.ctx.run(down)
 
     @command(group_name="handoff", name="save")
     def handoff_save(

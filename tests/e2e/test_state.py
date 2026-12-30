@@ -12,7 +12,7 @@ import pytest
 from object_store import DEFAULT_OBJECT_STORE, StoreCompose, get_store
 from object_store.buckets import s3_client
 
-from scripts.bakefile.handoff import PROJECT_LABEL, UNFINISHED, VOLUME_LABEL
+from scripts.bakefile.handoff import UNFINISHED
 from scripts.bakefile.locations import OBJECT_STORE_LEAF, REPO
 from tests.helpers import run_bake
 
@@ -147,11 +147,7 @@ def test_down_with_volumes_clears_the_mark_of_an_unfinished_pull(
     platform.bake("down")
     mark = f"{platform.project}_{UNFINISHED}"
     subprocess.run(
-        ["docker", "volume", "create", mark]
-        + ["--label", f"{PROJECT_LABEL}={platform.project}"]
-        + ["--label", f"{VOLUME_LABEL}={UNFINISHED}"],
-        check=True,
-        capture_output=True,
+        ["docker", "volume", "create", mark], check=True, capture_output=True
     )
     code, output = platform.result("state", "push", "--label", "refused")
     assert code == 1
