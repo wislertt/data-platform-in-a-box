@@ -36,7 +36,7 @@ Risk: low
 
 ## Comments
 
-- Implement run: the tests are the commit that landed this ticket on `autopilot`, recorded there after landing; ticket 21 diffs `tests/acceptance` against it. The Docker tests have never run, because `bake query`, `measure` and `state` do not exist yet. About 1,000 changed lines, not 550.
+- Implement run: the tests are commit `937c0b7` on `autopilot`; ticket 21 diffs `tests/acceptance` against it. The Docker tests have never run, because `bake query`, `measure` and `state` do not exist yet. About 1,000 changed lines, not 550.
 - Question (07), settled in the spec's "Names, users and grants": the tests read the Trino catalog as `pay`, after `pay.properties`, and pass `--principal sa-dbt` on every Trino query. Recommendation: name the catalog `pay`.
 - Question (18), settled in the spec's "The page": the spec does not say which amount `total-amount-eur` and `data-amount-eur` show. Recommendation: `amount_eur`, every attempt; D5 assumes it.
 - Question (11, 21), settled in the spec's D7 row: D7 does not say what a day's time covers. Recommendation: `state pull`, `e2e` and `state push`, from no volumes; the test does that.
