@@ -4,7 +4,7 @@ version = "0.0.0"
 description = "The platform's Postgres: the databases Polaris and the payments service use."
 classifiers = ["Private :: Do Not Upload"]
 requires-python = ">=3.15"
-dependencies = []
+dependencies = ["platform-kit"]
 
 [dependency-groups]
 dev = [
@@ -30,3 +30,6 @@ bakefile = ["bake", "bakelib"]
 [tool.ruff.lint.isort]
 # so root `bake lint` and the leaf's own lint agree on the import groups
 known-first-party = ["postgres"]
+
+[tool.uv.sources]
+platform-kit = { path = "../platform-kit", editable = true }

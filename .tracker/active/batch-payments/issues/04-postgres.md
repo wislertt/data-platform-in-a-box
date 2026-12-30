@@ -1,6 +1,6 @@
 # 04: Postgres leaf
 
-Status: ready-for-agent
+Status: resolved
 
 Blocked by: 03
 
@@ -24,8 +24,11 @@ Risk: medium: local secrets
 
 **Acceptance:**
 
-- [ ] `heavy-run bake -C data-platform/undercurrents/platform/postgres test` passes, with tests that: `up` twice reports no change the second time; `sa_spark` reads a table `sa_payments` made, and its insert is refused; data survives `down` and `up`.
-- [ ] `query --out` returns a decimal, a date and a null as the spec says.
-- [ ] No password is printed by `up`.
+- [x] `heavy-run bake -C data-platform/undercurrents/platform/postgres test` passes, with tests that: `up` twice reports no change the second time; `sa_spark` reads a table `sa_payments` made, and its insert is refused; data survives `down` and `up`.
+- [x] `query --out` returns a decimal, a date and a null as the spec says.
+- [x] No password is printed by `up`.
 
 ## Comments
+
+- 2026-12-30, builder: done on `postgres-leaf`. `bake lint`, the leaf's `bake test` (12), `bake test` (110) and `tests/e2e` (5) passed. The roles and what each owns or reads come from `platform.yaml`; `polaris_schema` belongs to `sa_polaris`. For ticket 07: call `query_postgres(self._run_leaf, sql, out)` from `scripts/bakefile/query_postgres.py`. For ticket 05 and 14: in the network, log in at `postgres:5432` with the password `<name>-local-secret`.
+- 2026-12-30, fixer: fixed the five review findings. `query` now refuses a `--sql` that is not exactly one whole statement, before any of it runs, and a `--out` whose folder is missing. Both exit 1 with a message. The JSON is unchanged.

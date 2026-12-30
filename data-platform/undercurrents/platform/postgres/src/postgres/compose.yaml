@@ -1,0 +1,19 @@
+services:
+    postgres:
+        image: ${IMAGE_POSTGRES:?run bake up}
+        # max_wal_size is small so the write-ahead log does not grow the stored state
+        command: ["postgres", "-c", "max_wal_size=128MB", "-c", "timezone=UTC"]
+        environment:
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run bake up}
+        ports:
+            - "127.0.0.1::5432"
+        volumes:
+            - postgres-data:/var/lib/postgresql
+        healthcheck:
+            # over TCP: the image's first start runs a temporary server that only has a socket
+            test: ["CMD", "pg_isready", "--host", "127.0.0.1", "--username", "postgres"]
+            interval: 2s
+            timeout: 5s
+            retries: 30
+volumes:
+    postgres-data:
