@@ -31,3 +31,5 @@ Risk: low
 - [ ] `sa_spark` can read every table.
 
 ## Comments
+
+- From ticket 13's review: `Simulate` cannot tell that a day was already written. Called for day N with the state of day N or later, it returns other rows and no error, so check `simulated_day` before calling it.

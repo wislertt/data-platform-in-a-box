@@ -61,6 +61,9 @@ The payment card a customer pays with. Its card number is sensitive data.
 **Merchant**:
 The business a payment pays. It has a risk category that can change over time.
 
+**Simulator**:
+The program that plays the business: it creates customers, cards, merchants and payments for one logical date.
+
 ### Fraud
 
 **Fraud rule**:

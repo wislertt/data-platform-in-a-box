@@ -1,0 +1,2 @@
+merchant_id,name,risk_category,country_code,tz,created_at,updated_at
+mer_000132,Amber Grocery,low,GB,Europe/London,2025-12-31T00:00:00.000000Z,2026-01-02T00:00:00.000000Z
