@@ -24,6 +24,21 @@ def test_export_without_aws_config_file_fails_and_names_it(tmp_path: Path) -> No
     assert "AWS_CONFIG_FILE" in output
 
 
+def test_export_payments_takes_only_the_sa_site_keys(tmp_path: Path) -> None:
+    aws_config = tmp_path / "config"
+    aws_config.write_text(
+        "[default]\naws_access_key_id = a\naws_secret_access_key = b\nregion = r\n"
+    )
+    code, output = run_bake(
+        *["-C", "data-platform/consumer/site", "-n", "export-payments"],
+        *["--trino-url", "http://t", "--exp-bucket", "exp"],
+        *["--s3-endpoint", "http://x", "--network", "none"],
+        env={"AWS_CONFIG_FILE": str(aws_config)},
+    )
+    assert code == 1, output
+    assert "profile sa-site" in output
+
+
 @pytest.mark.parametrize(
     ("env", "code", "folder"),
     [(None, "d", "d"), ("d", "d", "d"), ("n", "n", "n"), ("p", "p", "")],

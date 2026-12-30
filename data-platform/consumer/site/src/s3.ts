@@ -24,10 +24,13 @@ function literal(value: string): string {
     return `'${value.replaceAll("'", "''")}'`
 }
 
-/** A DuckDB connection that reads and writes `s3://` paths on the store. */
-export async function connect(s3: S3): Promise<DuckDBConnection> {
-    const url = new URL(s3.endpoint)
+/** A DuckDB connection; with `s3` it also reads and writes `s3://` paths on that store. */
+export async function connect(s3?: S3): Promise<DuckDBConnection> {
     const connection = await (await DuckDBInstance.create(":memory:")).connect()
+    if (!s3) {
+        return connection
+    }
+    const url = new URL(s3.endpoint)
     await connection.run(
         `create secret store (
             type s3,

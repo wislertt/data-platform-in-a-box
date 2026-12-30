@@ -4,6 +4,7 @@ import os
 import posixpath
 import shlex
 import shutil
+import sys
 import tempfile
 import uuid
 from pathlib import Path
@@ -31,6 +32,7 @@ NetworkOption = Annotated[
 S3EndpointOption = Annotated[
     str, typer.Option(help="The store's S3 endpoint URL on that network")
 ]
+TrinoUrlOption = Annotated[str, typer.Option(help="Trino's URL on that network")]
 ExpBucketOption = Annotated[str, typer.Option(help="The exp bucket's full name")]
 
 
@@ -40,12 +42,12 @@ def node_image(registry: str) -> str:
     return f"{registry}/{ref}" if registry else ref
 
 
-def store_keys(aws_config: Path) -> dict[str, str]:
-    """The store's keys from the AWS config the object store leaf writes, as the Node jobs read them."""
+def store_keys(aws_config: Path, section: str = "default") -> dict[str, str]:
+    """The keys of `section` from the AWS config the object store leaf writes, as the Node jobs read them."""
     config = configparser.ConfigParser()
     if not config.read(aws_config):
         raise FileNotFoundError(f"no AWS config at {aws_config}; run bake up")
-    profile = config["default"]
+    profile = config[section]
     return {
         "AWS_ACCESS_KEY_ID": profile["aws_access_key_id"],
         "AWS_SECRET_ACCESS_KEY": profile["aws_secret_access_key"],
@@ -89,13 +91,13 @@ class BaseSiteBakebook(EnvBakebook[GcpLandingZoneEnv]):
             env=env,
         )
 
-    def _keys(self) -> dict[str, str]:
+    def _keys(self, section: str = "default") -> dict[str, str]:
         aws_config = os.environ.get("AWS_CONFIG_FILE")
         if not aws_config:
             console.error("AWS_CONFIG_FILE is not set; run the site through root bake")
             raise typer.Exit(1)
         try:
-            return store_keys(Path(aws_config))
+            return store_keys(Path(aws_config), section)
         except (FileNotFoundError, KeyError) as error:
             console.error(str(error), markup=False)
             raise typer.Exit(1) from error
@@ -116,6 +118,23 @@ class BaseSiteBakebook(EnvBakebook[GcpLandingZoneEnv]):
             "EXP_BUCKET": exp_bucket,
         }
         self._node("export", env, network=network)
+
+    @command()
+    def export_payments(
+        self,
+        trino_url: TrinoUrlOption,
+        exp_bucket: ExpBucketOption,
+        s3_endpoint: S3EndpointOption,
+        network: NetworkOption,
+    ) -> None:
+        """Write `mart.payment_daily`, read through Trino, to `exp__payment_daily.parquet` in the exp bucket, as the store's `sa-site`."""
+        env = {
+            **self._keys("profile sa-site"),
+            "S3_ENDPOINT": s3_endpoint,
+            "TRINO_URL": trino_url,
+            "EXP_BUCKET": exp_bucket,
+        }
+        self._node("export-payments", env, network=network)
 
     @command()
     def build(
@@ -145,7 +164,7 @@ class BaseSiteBakebook(EnvBakebook[GcpLandingZoneEnv]):
 
     @command()
     def test(self) -> None:
-        """Run the site's tests in the pinned Node image, against an object store in a Compose project of their own."""
+        """Run the site's tests: in the pinned Node image against an object store, then its commands against the real core and Trino, each in a Compose project of their own."""
         project = f"dpbox-test-{uuid.uuid4().hex[:6]}"
         aws_config = Path(tempfile.mkdtemp(prefix="dpbox-test-aws-")) / "config"
         store_env = spawn_env(OBJECT_STORE_LEAF, prepend_venv=True) | {
@@ -167,6 +186,7 @@ class BaseSiteBakebook(EnvBakebook[GcpLandingZoneEnv]):
         finally:
             self.ctx.run([*store, "down", "--volumes"], env=store_env)
             shutil.rmtree(aws_config.parent, ignore_errors=True)
+        self.ctx.run([sys.executable, "-m", "pytest", str(LEAF / "tests")])
 
 
 class SiteD(BaseSiteBakebook):

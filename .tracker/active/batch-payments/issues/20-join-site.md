@@ -30,3 +30,8 @@ Risk: medium: replaces the live page
 - [ ] `bake lint`, `bake test` and `heavy-run bake foreach test` pass.
 
 ## Comments
+
+- 2026-12-30, from ticket 18's review: a missing export fails the build, and `export-payments`' four flags stay.
+- 2026-12-30, from ticket 18's review: `build` still reads with the root key, so switch it to the profile `sa-site`.
+- 2026-12-30, from ticket 18's review: stop Trino even when `export` fails.
+- 2026-12-30, from ticket 18's review: `test_payments_chain.py` must change, since its fixture runs `bake e2e`, which will then create and export the mart itself.

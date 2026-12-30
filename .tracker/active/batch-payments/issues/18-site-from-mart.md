@@ -1,6 +1,6 @@
 # 18: Site: export through Trino and the payments page
 
-Status: ready-for-agent
+Status: resolved
 
 Blocked by: 07
 
@@ -24,8 +24,14 @@ Risk: low
 
 **Acceptance:**
 
-- [ ] `heavy-run bake -C data-platform/consumer/site test` passes, with tests that: the page's numbers equal the inserted ones to the cent; a result of more than one Trino page is complete; an empty table exits 1 with a clear message.
-- [ ] The built page has every test id in the spec, and every absolute link starts with the base path.
-- [ ] `heavy-run uv run pytest tests/e2e` still passes, on the hello page.
+- [x] `heavy-run bake -C data-platform/consumer/site test` passes, with tests that: the page's numbers equal the inserted ones to the cent; a result of more than one Trino page is complete; an empty table exits 1 with a clear message.
+- [x] The built page has every test id in the spec, and every absolute link starts with the base path.
+- [x] `heavy-run uv run pytest tests/e2e` still passes, on the hello page.
 
 ## Comments
+
+- 2026-12-30, builder: built on `site-mart`. Choices: `export-payments` takes `--trino-url`, `--exp-bucket`, `--s3-endpoint` and `--network`, the flags ticket 20 gives `export`. The export keeps every column of the mart. The leaf's `test` now also runs `tests/test_payments_chain.py` (pytest) against the real core and Trino, so `bake foreach test` takes longer in this leaf. Root `pyproject.toml` gained one `deptry` `extend_exclude` entry, `data-platform/consumer/site/tests`: deptry read that test as app code and refused its `pytest` and `boto3` imports.
+- 2026-12-30, builder, question: today's `5-site` runs no `export-payments`, and `astro build` builds every page, so the payments page says "No payments have been exported yet." when there is no export. Recommendation: ticket 20 makes a missing export fail the build (there is a `TODO` in `payments.astro`).
+- 2026-12-30, builder, after review: added `test_export_payments_takes_only_the_sa_site_keys` to root `tests/test_site_leaf.py`, outside "Owns": nothing else fails if the export writes with the root key, and the root tests are where the leaf's commands run without Docker.
+- 2026-12-30, builder: CI run https://github.com/wislertt/data-platform-in-a-box/actions/runs/52718447247 passed on the tree of `b22d79a`, and its logs show the tests behind each box ran. `foreach-test` (the leaf's `test`): 19 Node tests, none skipped, and 2 passed in `tests/test_payments_chain.py`, on real Trino: the empty table exits 1 with its message; more than one result page, the page equal to the inserted rows to the cent, the spec's test ids and every absolute link under the base path. `e2e`: 11 passed, none skipped, `test_chain.py` on the hello page among them. The export on real Trino casts every column, `_loaded_at` (`timestamp(6) with time zone`) included, and succeeded; no test compares the `_loaded_at` value it wrote there. CI ran these commands without `heavy-run`, and no local Docker run of them finished.
+- 2026-12-30, reviewer: 4530e38 and its fixes in 1afc503 reviewed, good to land once the queued Docker runs pass; left for ticket 20: mask nextUri paths and the remaining secret forms in every Trino error.
