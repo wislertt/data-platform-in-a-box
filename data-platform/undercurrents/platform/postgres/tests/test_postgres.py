@@ -1,5 +1,6 @@
 import importlib
 import json
+import os
 import socket
 import uuid
 from pathlib import Path
@@ -300,6 +301,10 @@ def test_data_survives_down_and_up(postgres: Platform, tmp_path: Path) -> None:
     assert kept["rows"] == [[42]]
 
 
-def test_down_works_when_up_never_wrote_the_image_env_file() -> None:
-    env_file(PIN_FILE).unlink(missing_ok=True)
+def test_down_writes_the_image_env_file_that_up_may_not_have_written() -> None:
+    path = env_file(PIN_FILE)
+    path.touch()
+    # other leaves' tests may read the file now, so it is aged, not deleted
+    os.utime(path, (0, 0))
     bake_ok("down", project=new_project())
+    assert path.stat().st_mtime > 0

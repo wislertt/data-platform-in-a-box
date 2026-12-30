@@ -44,3 +44,18 @@ def test_write_env_writes_the_leaf_pins_beside_its_pin_file(tmp_path: Path) -> N
 
     env = (tmp_path / ".env.images").read_text()
     assert env == f"IMAGE_TRINO=trinodb/trino:484@{DIGEST}\n"
+
+
+def test_write_env_replaces_the_file_whole_and_leaves_nothing_beside_it(
+    tmp_path: Path,
+) -> None:
+    pins = write_pins(tmp_path, f"images:\n    trino: trinodb/trino:484@{DIGEST}\n")
+    path = tmp_path / ".env.images"
+    path.write_text("old")
+
+    with path.open() as reader:
+        write_env(pins, registry="")
+        assert reader.read() == "old"
+
+    assert path.read_text() == f"IMAGE_TRINO=trinodb/trino:484@{DIGEST}\n"
+    assert {file.name for file in tmp_path.iterdir()} == {"images.yaml", ".env.images"}

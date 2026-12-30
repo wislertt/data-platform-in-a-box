@@ -52,7 +52,11 @@ def env_file(pin_file: Path) -> Path:
 
 
 def write_env(pin_file: Path, registry: str) -> None:
-    env_file(pin_file).write_text(render_env(load_images(pin_file), registry))
+    path = env_file(pin_file)
+    # a leaf running beside this one may read the file now, so it is swapped in whole
+    partial = path.with_name(f"{path.name}.{os.getpid()}")
+    partial.write_text(render_env(load_images(pin_file), registry))
+    partial.replace(path)
 
 
 def compose_files(root: Path) -> Iterator[Path]:
