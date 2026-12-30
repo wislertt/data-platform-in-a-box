@@ -4,7 +4,7 @@ version = "0.0.0"
 description = "The platform's SQL engine: Trino over the Iceberg catalog."
 classifiers = ["Private :: Do Not Upload"]
 requires-python = ">=3.15"
-dependencies = []
+dependencies = ["platform-kit", "polaris", "trino"]
 
 [dependency-groups]
 dev = [
@@ -30,3 +30,8 @@ bakefile = ["bake", "bakelib"]
 [tool.ruff.lint.isort]
 # so root `bake lint` and the leaf's own lint agree on the import groups
 known-first-party = ["trino_engine"]
+
+[tool.uv.sources]
+object-store = { path = "../object-store", editable = true }
+platform-kit = { path = "../platform-kit", editable = true }
+polaris = { path = "../polaris", editable = true }
