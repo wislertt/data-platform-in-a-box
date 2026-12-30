@@ -10,7 +10,7 @@ from typing import Any
 from object_store import DEFAULT_OBJECT_STORE, ObjectStore, get_store
 
 LEAF = Path(__file__).parent.parent
-REPO = LEAF.parent.parent.parent
+REPO = LEAF.parents[3]
 MARKER_BUCKET = "raw-marker"
 
 

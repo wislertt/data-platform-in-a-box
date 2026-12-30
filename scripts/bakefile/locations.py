@@ -1,9 +1,10 @@
 from pathlib import Path
 
 REPO = Path(__file__).parents[2]
-OBJECT_STORE_LEAF = Path("undercurrents/platform/object-store")
-BATCH_INGEST_LEAF = Path("producer/1-ingestion/batch-ingest")
-SITE_LEAF = Path("consumer/site")
+DATA_PLATFORM = Path("data-platform")
+OBJECT_STORE_LEAF = DATA_PLATFORM / "undercurrents/platform/object-store"
+BATCH_INGEST_LEAF = DATA_PLATFORM / "producer/1-ingestion/batch-ingest"
+SITE_LEAF = DATA_PLATFORM / "consumer/site"
 
 
 def built_site_dir(project: str) -> Path:

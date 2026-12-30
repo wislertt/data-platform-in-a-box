@@ -51,54 +51,55 @@ Built in P3. The simulator plans dated scenarios. The daily `p` run meets them i
 
 ## Layout
 
-Planned: each folder below arrives with the first PR that puts a component in it. Today the root holds the root bakebook with its code in `scripts/bakefile/`, one leaf under `undercurrents/platform/`: `object-store/` (one subfolder per option, and its own pin file), one under `producer/1-ingestion/`: `batch-ingest/` (the hello writer, a stub for stage `2-batch`), and one under `consumer/`: `site/` (the export and the Astro page, a stub for stage `5-site`).
+Planned: each folder below arrives with the first PR that puts a component in it. Today the root holds the root bakebook with its code in `scripts/bakefile/`, one leaf under `data-platform/undercurrents/platform/`: `object-store/` (one subfolder per option, and its own pin file), one under `data-platform/producer/1-ingestion/`: `batch-ingest/` (the hello writer, a stub for stage `2-batch`), and one under `data-platform/consumer/`: `site/` (the export and the Astro page, a stub for stage `5-site`).
 
-The top level splits by ownership, using the lifecycle and undercurrents of _Fundamentals of Data Engineering_ (Reis and Housley): generation, producer, consumer and undercurrents, as the [glossary](../../GLOSSARY.md) defines them.
+The product's leaves sit in `data-platform/`, which separates them from the repo's tooling (`scripts/`, `tests/`, `docs/`). Inside it, four folders split by ownership, using the lifecycle and undercurrents of _Fundamentals of Data Engineering_ (Reis and Housley): generation, producer, consumer and undercurrents, as the [glossary](../../GLOSSARY.md) defines them.
 
 Each leaf folder stands for one repo in a real data platform: one owning team, one toolchain, its own sub bakebook, its own tests and its own image pins. No leaf exists only to hold other leaves' pins, as no real repo does. The folders above the leaves only group repos by ownership, like teams in a GitHub org. Versioning and release stay one process for the whole repo.
 
-- A Python leaf is its own project, with its own `pyproject.toml`, lockfile and environment; there is no uv workspace. `undercurrents/platform/object-store/` already works this way.
+- A Python leaf is its own project, with its own `pyproject.toml`, lockfile and environment; there is no uv workspace. `data-platform/undercurrents/platform/object-store/` already works this way.
 - It uses another leaf's code only as a declared dependency, through a path source under `[tool.uv.sources]`, for example `data-kit = { path = "../data-kit", editable = true }`. Never through `sys.path`, `pythonpath` or a relative import.
 - Leaves that are not Python depend on each other only through data contracts (tables, topics, APIs).
-- A leaf that is not Python still has a `bakefile.py`, with no `pyproject.toml`: bake runs it in the root's environment, and its commands run the leaf's own toolchain in that toolchain's pinned image. `consumer/site/` runs `npm` in the official Node image, so no Node goes into `mise.toml`.
+- A leaf that is not Python still has a `bakefile.py`, with no `pyproject.toml`: bake runs it in the root's environment, and its commands run the leaf's own toolchain in that toolchain's pinned image. `data-platform/consumer/site/` runs `npm` in the official Node image, so no Node goes into `mise.toml`.
 
-No numbers at the top level. Inside `producer/`, numbers give the real order (ingestion, transformation, serving), which alphabetical sorting would scramble. A `storage/` folder is added only when it has content of its own: buckets and topics are Terraform in the platform (see "Platform config"), and table definitions live with the job that writes them.
+No numbers on the four ownership folders. Inside `data-platform/producer/`, numbers give the real order (ingestion, transformation, serving), which alphabetical sorting would scramble. A `storage/` folder is added only when it has content of its own: buckets and topics are Terraform in the platform (see "Platform config"), and table definitions live with the job that writes them.
 
 Data contracts sit at the two boundaries: generation to producer (CDC and event contracts) and producer to consumer (data product contracts).
 
 One language per component, each where it fits best; the README has a "why this language here" table.
 
 ```
-consumer/
-   ml/                     Python: Flyte workflows, fraud model training, scoring service, Evidently drift, LanceDB embeddings
-   site/                   TypeScript: Astro static site, DuckDB-WASM in-browser SQL, Observable Plot charts (exists: the export and the page stub)
-   text2sql/               Python: Text-to-SQL eval harness
-generation/
-   payments-service/       Go: payments API (create, refund, settle) on Postgres, OpenTelemetry, simulator, scenario calendar
-producer/
-   1-ingestion/
-      batch-ingest/        Python: Spark, ECB to raw Iceberg (exists: the hello writer stub)
-      cdc/                 Debezium connector config, schema registry
-      market-connectors/   Java (Gradle): Coinbase/Kraken WebSocket to Kafka
-   2-transformation/
-      dbt/                 SQL: dbt on Trino (stg, int, dim, fact, mart; Kimball with SCD2 snapshots), unit tests on DuckDB
-      streaming/           SQL + Java (Gradle): Flink SQL fraud rules (MATCH_RECOGNIZE); DataStream card features (keyed state, timers, watermarks, side outputs, exactly-once into Iceberg)
-   3-serving/
-      features/            Python: Feast feature definitions (offline Iceberg, online Redis)
-      mcp/                 Python: MCP server over metrics, lineage, freshness
-      semantic/            metric definitions (dbt MetricFlow)
-undercurrents/
-   data-management/        contracts (datacontract-cli), GX suites, OpenMetadata config
-   env-data/               Python: replicator and masker (p to n, p to d), scale and rate knobs
-   observability/          Grafana dashboards, alerts, DLQ monitors
-   orchestration/          Python: Airflow 3 DAGs
-   platform/               HCL + YAML: Compose profiles, Terraform projects core/, streaming/, observability/, one leaf per component
+data-platform/
+   consumer/
+      ml/                     Python: Flyte workflows, fraud model training, scoring service, Evidently drift, LanceDB embeddings
+      site/                   TypeScript: Astro static site, DuckDB-WASM in-browser SQL, Observable Plot charts (exists: the export and the page stub)
+      text2sql/               Python: Text-to-SQL eval harness
+   generation/
+      payments-service/       Go: payments API (create, refund, settle) on Postgres, OpenTelemetry, simulator, scenario calendar
+   producer/
+      1-ingestion/
+         batch-ingest/        Python: Spark, ECB to raw Iceberg (exists: the hello writer stub)
+         cdc/                 Debezium connector config, schema registry
+         market-connectors/   Java (Gradle): Coinbase/Kraken WebSocket to Kafka
+      2-transformation/
+         dbt/                 SQL: dbt on Trino (stg, int, dim, fact, mart; Kimball with SCD2 snapshots), unit tests on DuckDB
+         streaming/           SQL + Java (Gradle): Flink SQL fraud rules (MATCH_RECOGNIZE); DataStream card features (keyed state, timers, watermarks, side outputs, exactly-once into Iceberg)
+      3-serving/
+         features/            Python: Feast feature definitions (offline Iceberg, online Redis)
+         mcp/                 Python: MCP server over metrics, lineage, freshness
+         semantic/            metric definitions (dbt MetricFlow)
+   undercurrents/
+      data-management/        contracts (datacontract-cli), GX suites, OpenMetadata config
+      env-data/               Python: replicator and masker (p to n, p to d), scale and rate knobs
+      observability/          Grafana dashboards, alerts, DLQ monitors
+      orchestration/          Python: Airflow 3 DAGs
+      platform/               HCL + YAML: Compose profiles, Terraform projects core/, streaming/, observability/, one leaf per component
 scripts/
    bakefile/               Python: the code behind the root `bakefile.py` (exists)
 ```
 
-- Flyte lives with the ML team in `consumer/`, folder `ml/`; Airflow in `undercurrents/` drives the platform.
-- The scoring service closes a loop: the Go service in `generation/` calls it at payment time.
+- Flyte lives with the ML team in `data-platform/consumer/`, folder `ml/`; Airflow in `data-platform/undercurrents/` drives the platform.
+- The scoring service closes a loop: the Go service in generation calls it at payment time.
 - Spin-up order: platform, generation, producer 1, 2, 3, consumer. The stage numbers of `bake e2e` encode it.
 - A stage has no folder. Each producer or consumer job lives in its owner's leaf, and a stage is an entry in the root `bake e2e`'s stage list that names the leaf commands it runs. Where a stage's Compose profile lives is decided in PR 07, the first stage with services of its own.
 - Security has no folder: the secrets list is the root `fnox.toml` (see "Secrets"), and CI scanning is the managed security workflow. The rest has no home yet: pinned actions, secrets in GitHub Environments, PII tags in OpenMetadata, the masker and its boundary test.
@@ -151,7 +152,7 @@ Proved by the version spike on `backup/prototype/version-matrix` (a branch that 
 
 Terraform `core` is built in P0 PR 04 (buckets) and PR 05 (Postgres roles); the streaming project in P2; the observability project in P3.
 
-Until PR 04, the object store leaf's `up` creates the platform's buckets for the current `ENV` with plain S3 calls, and leaves existing buckets and their objects alone (P0 PR 16). The buckets it creates, the business unit and the bucket suffix are in one committed config, `undercurrents/platform/object-store/src/object_store/platform.yaml`, and one name builder in the same package (`object_store.naming`) turns them into names. PR 04 moves the bucket creation to Terraform `core`, which reads the same config.
+Until PR 04, the object store leaf's `up` creates the platform's buckets for the current `ENV` with plain S3 calls, and leaves existing buckets and their objects alone (P0 PR 16). The buckets it creates, the business unit and the bucket suffix are in one committed config, `data-platform/undercurrents/platform/object-store/src/object_store/platform.yaml`, and one name builder in the same package (`object_store.naming`) turns them into names. PR 04 moves the bucket creation to Terraform `core`, which reads the same config.
 
 Compose starts the containers; Terraform creates what lives inside them once they are up.
 
@@ -316,7 +317,7 @@ Built in P4, except the Steering files, which exist (P0 PR 01).
 The root bakebook exists (P0 PR 01), and so do the root commands `up`, `down` and `console` (P0 PR 03), `e2e` and `publish-site` (P0 PR 16), and `handoff save` and `handoff load` (P0 PR 10); every other root command is planned, built in the PR named beside it.
 
 - Root bakebook: `ZervFlowFactory`, `PythonSpace`, `MetaBakebook`, `PreCommitSpace`, `LocalMarkdownTrackerFactory`, `BaseFactory`, `SecurityGitHubActionsSpace` and `RenovateSpace`. They write the Steering files, the tracker layout and the managed `ci.yml`, `cd.yml`, `lint.yml`, `test.yml`, `semantic-pull-request.yml` and `security.yml`. `bake lint` also checks every relative link and anchor between the Markdown files, offline.
-- Each leaf folder of the tree is a SubBakebook with its own environment, listed in the root bakebook's `sub_bakebooks`. Leaves are linted and tested through `bake foreach lint` and `bake foreach test`, locally and in CI (`.github/workflows/foreach-lint.yml` and `foreach-test.yml`), so a leaf needs no root command of its own. Before `bake foreach` and before `e2e` calls a leaf, the root bakebook runs `uv sync` in each Python leaf that has no `.venv` yet: without one, `uv python find` walks up to the root's `.venv`, and bake loads the leaf's bakefile there, where the leaf's own package is missing. A leaf that runs jobs but is not core (`producer/1-ingestion/batch-ingest`, `consumer/site`) is listed in `sub_bakebooks` as one of `JOB_LEAVES`, not in `CORE_LEAVES`.
+- Each leaf folder of the tree is a SubBakebook with its own environment, listed in the root bakebook's `sub_bakebooks`. Leaves are linted and tested through `bake foreach lint` and `bake foreach test`, locally and in CI (`.github/workflows/foreach-lint.yml` and `foreach-test.yml`), so a leaf needs no root command of its own. Before `bake foreach` and before `e2e` calls a leaf, the root bakebook runs `uv sync` in each Python leaf that has no `.venv` yet: without one, `uv python find` walks up to the root's `.venv`, and bake loads the leaf's bakefile there, where the leaf's own package is missing. A leaf that runs jobs but is not core (`data-platform/producer/1-ingestion/batch-ingest`, `data-platform/consumer/site`) is listed in `sub_bakebooks` as one of `JOB_LEAVES`, not in `CORE_LEAVES`.
 - The site leaf's `lint` (`tsc --noEmit`) and `test` (`node --test`) run in its pinned Node image on a copy of the leaf, installed with `npm ci --ignore-scripts` from the committed `package-lock.json`. Its `test` starts the object store in a Compose project of its own (`dpbox-test-<random>`) through the object store leaf's `up`, runs the tests in a container on the network the leaf's `network` prints, and stops it again with `down --volumes`.
 - `up` and `down` start and stop the core only; `up <stage>` (PR 07) adds one stage on top. `up` is a stepped command (one step per core component) that calls each component leaf's own `up`, which writes the leaf's image env file first; `down [--volumes]` stops the whole shared Compose project at once. A leaf's own `down` stops only the services in its own Compose file, without `--remove-orphans`, so other components keep running. Each later core component adds its leaf to `CORE_LEAVES` in the root `bakefile.py`, which gives `up` one more step. `console` prints the URL and login of the object store's web console, from the leaf's own `console`. The object store leaf's `up` also writes a gitignored `.aws/config` with the store's keys and current S3 endpoint, and `mise.toml` points `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` at it, so `aws` inside the repo reaches the local store. Then it creates the platform's missing buckets for `ENV` (see "Platform config"). The leaf's `network` prints, as JSON, the Docker network the store runs on and its S3 endpoint on that network, for a leaf that runs containers beside the store; the root reads the same two values from the `object_store` package.
 - The root, the site leaf and the object store leaf each pick their per-environment values from `ENV` through Env Bakebooks (see "Environments and CI"); a leaf that does not read `ENV` (the batch ingestion leaf) has none.
@@ -345,7 +346,7 @@ A stage is named `<number>-<short name>` (`2-batch`) everywhere: Compose profile
 - It runs `bake up` only when the core's object store is not running, and `bake down` (never `--volumes`) afterwards only if it ran `bake up`, also when a stage fails. It never deletes data, so a second logical date builds on the first.
 - It builds the bucket names from the platform config and reads the store's S3 endpoint, and hands both to each job, with the store's keys through `AWS_CONFIG_FILE`; jobs build no names.
 - `2-batch` runs the batch ingestion leaf's `write-hello`: one Parquet row (`greeting`, `_logical_date`, `_loaded_at`, `_source`) at `hello/_logical_date=YYYY-MM-DD/part-0.parquet` in `bkt-<env>-pay-raw-<suffix>`, over S3 only. If that day's path already holds an object it writes nothing, so a rerun keeps the original `_loaded_at`; a missing bucket fails the run. PR 07 replaces the writer with Spark.
-- `5-site` runs the site leaf's `export`, then its `build`, each in the site leaf's pinned Node image (`consumer/site/images.yaml`, named through `IMAGE_REGISTRY`) on the core's Compose network. The root passes the site leaf that network and the store's endpoint on it (`http://store:9000`), both from the object store leaf. `export` reads every `hello/*/*.parquet` object in the `raw` bucket with DuckDB's Node package (`@duckdb/node-api`) and writes them, ordered by `_logical_date`, to `exp__hello.parquet` in `bkt-<env>-pay-exp-site-<suffix>`, replacing the last export. `build` runs `astro build --base <base>`: the page reads the export with DuckDB at build time and shows the row count and the last logical date, in elements with the test ids `row-count` and `last-logical-date`. The base is the repo's Pages prefix plus `ENV`'s `site_folder`: `/e2e-data-platform-in-a-box/d/`, `/e2e-data-platform-in-a-box/n/`, or `/e2e-data-platform-in-a-box/` for `p`. The prefix is one value, `site_base_prefix` in the root `bakefile.py`, which the root passes to the site leaf as `SITE_BASE_PREFIX`; a custom domain later sets it to `/`. Locally the page builds under the same base, so the e2e test checks the links Pages serves. The root has `build` write the site to the gitignored `consumer/site/build/<compose project>/` (`built_site_dir` in the root `bakefile.py`), so two worktrees never overwrite each other's. PRs 08 and 09 read the export from Trino and add DuckDB-WASM and Plot to the page.
+- `5-site` runs the site leaf's `export`, then its `build`, each in the site leaf's pinned Node image (`data-platform/consumer/site/images.yaml`, named through `IMAGE_REGISTRY`) on the core's Compose network. The root passes the site leaf that network and the store's endpoint on it (`http://store:9000`), both from the object store leaf. `export` reads every `hello/*/*.parquet` object in the `raw` bucket with DuckDB's Node package (`@duckdb/node-api`) and writes them, ordered by `_logical_date`, to `exp__hello.parquet` in `bkt-<env>-pay-exp-site-<suffix>`, replacing the last export. `build` runs `astro build --base <base>`: the page reads the export with DuckDB at build time and shows the row count and the last logical date, in elements with the test ids `row-count` and `last-logical-date`. The base is the repo's Pages prefix plus `ENV`'s `site_folder`: `/e2e-data-platform-in-a-box/d/`, `/e2e-data-platform-in-a-box/n/`, or `/e2e-data-platform-in-a-box/` for `p`. The prefix is one value, `site_base_prefix` in the root `bakefile.py`, which the root passes to the site leaf as `SITE_BASE_PREFIX`; a custom domain later sets it to `/`. Locally the page builds under the same base, so the e2e test checks the links Pages serves. The root has `build` write the site to the gitignored `data-platform/consumer/site/build/<compose project>/` (`built_site_dir` in the root `bakefile.py`), so two worktrees never overwrite each other's. PRs 08 and 09 read the export from Trino and add DuckDB-WASM and Plot to the page.
 
 A run ends at the built page; `bake e2e` publishes nothing. A deploy runs each stage as its own CI job and publishes the last stage's page through `bake publish-site` (see "Environments and CI").
 
@@ -444,7 +445,7 @@ Built in P0 PR 11.
 
 Built in P0 PR 03 (the object store's pin file, its env file and the Renovate config) and PR 12 (the mirror and the dependency checks).
 
-- Each component leaf pins its own images as `name:tag@digest` in its own pin file (the object store's is `undercurrents/platform/object-store/src/object_store/images.yaml`, the site's `consumer/site/images.yaml`, and the root's `images.yaml` holds the BusyBox image of `bake handoff`); the Iceberg jar versions go in the pin file of the leaf that uses them. Each PR adds only the images its own components start. The leaf's `up` writes a gitignored env file from its pin file before it starts Compose, so local runs and CI pull the same digests. The site leaf starts no Compose service: it names its Node image with `docker run`, from its pin file and `IMAGE_REGISTRY`. Each image is named `<IMAGE_REGISTRY>/<repository>:<tag>@<digest>`; an empty `IMAGE_REGISTRY` names the pinned upstream refs, for use before the mirror exists.
+- Each component leaf pins its own images as `name:tag@digest` in its own pin file (the object store's is `data-platform/undercurrents/platform/object-store/src/object_store/images.yaml`, the site's `data-platform/consumer/site/images.yaml`, and the root's `images.yaml` holds the BusyBox image of `bake handoff`); the Iceberg jar versions go in the pin file of the leaf that uses them. Each PR adds only the images its own components start. The leaf's `up` writes a gitignored env file from its pin file before it starts Compose, so local runs and CI pull the same digests. The site leaf starts no Compose service: it names its Node image with `docker run`, from its pin file and `IMAGE_REGISTRY`. Each image is named `<IMAGE_REGISTRY>/<repository>:<tag>@<digest>`; an empty `IMAGE_REGISTRY` names the pinned upstream refs, for use before the mirror exists.
 - Each leaf's tests run a guard over the leaf's own folder: it fails on a Compose service with a hard-coded image or an `IMAGE_*` variable the leaf's pin file does not define. The pin code lives inline in the object store leaf until a second component needs it (PR 05), when it moves to shared code; until then no guard covers a Compose file outside a leaf that has the code.
 - A mirror job copies each image, all architectures, to public GHCR with `crane copy`, keeping the upstream path and digest. It pulls from Docker Hub anonymously and only for digests not yet on GHCR, so a Renovate bump is a handful of pulls, well under the 100 per 6 hours. It collects the pins from every leaf's pin file, and runs when a pin file changes and weekly. Every other job pulls from GHCR with `GITHUB_TOKEN`; a pulled upstream tag or a Docker Hub limit cannot break the daily run.
 - The images total more than the 10 GB Actions cache, so each job pulls only its own stage's images, after a step that deletes the runner's preinstalled toolchains.
