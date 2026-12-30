@@ -14,3 +14,7 @@
 {% macro trino__current_timestamp() -%}
     current_timestamp(6)
 {%- endmacro %}
+
+{% macro utc_date(timestamp_column) -%}
+    cast({{ timestamp_column }} at time zone 'UTC' as date)
+{%- endmacro %}

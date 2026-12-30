@@ -19,3 +19,15 @@ models:
             +schema: stg
         int:
             +schema: int
+        dim:
+            +schema: dim
+        fact:
+            +schema: fact
+        mart:
+            +schema: mart
+
+snapshots:
+    payments:
+        +schema: dim
+        # on Trino a snapshot that failed half way leaves this table, and the next run cannot create it again
+        +pre_hook: "drop table if exists {{ make_temp_relation(this) }}"

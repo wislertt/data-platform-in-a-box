@@ -30,3 +30,4 @@ Risk: medium: first time all parts meet
 
 - From ticket 03: the stage must stop the Trino it starts itself. When a service of the project was already running, the cleanup of `bake e2e` covers core leaves only.
 - From ticket 15's review: with an enforced contract, dbt-trino runs `create or replace table`, then a separate `insert`. A failure between them leaves that table empty until the next run, so a failed dbt step means "rerun the day".
+- From ticket 16's review: when the build of a date failed or was skipped, rerun it before landing the next date. Otherwise `history_has_every_stg_version` can fail the next build, and rerunning the skipped date alone does not repair it. The way back is in that test's file.

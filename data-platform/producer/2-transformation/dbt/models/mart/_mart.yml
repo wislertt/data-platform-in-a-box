@@ -1,0 +1,52 @@
+version: 2
+
+models:
+    - name: mart__payment_daily
+      description: Payments per day and merchant risk category.
+      config:
+          contract: { enforced: true }
+          meta: { owner: producer }
+      data_tests:
+          - unique_together:
+                arguments: { columns: [payment_date, risk_category] }
+      columns:
+          - name: payment_date
+            data_type: date
+            description: "The UTC day the payments were created."
+            data_tests: [not_null]
+          - name: risk_category
+            data_type: varchar
+            description: "The merchant's risk category at the time of payment."
+            data_tests: [not_null, { accepted_values: { arguments: { values: [low, medium, high] } } }]
+          - name: payment_count
+            data_type: bigint
+            description: "Every attempt."
+            data_tests: [not_null]
+          - name: approved_count
+            data_type: bigint
+            description: "The approved attempts."
+            data_tests: [not_null]
+          - name: declined_count
+            data_type: bigint
+            description: "The declined attempts."
+            data_tests: [not_null]
+          - name: amount_eur
+            data_type: decimal(18, 2)
+            description: "The euros of every attempt."
+            data_tests: [not_null]
+          - name: approved_amount_eur
+            data_type: decimal(18, 2)
+            description: "The euros of the approved attempts."
+            data_tests: [not_null]
+          - name: _logical_date
+            data_type: date
+            description: "The same day as `payment_date`."
+            data_tests: [not_null]
+          - name: _loaded_at
+            data_type: &timestamptz "{{ 'timestamp(6) with time zone' if target.type == 'trino' else 'timestamp with time zone' }}"
+            description: "The `--loaded-at` of the run that built the row."
+            data_tests: [not_null]
+          - name: _source
+            data_type: varchar
+            description: "The model that wrote the row."
+            data_tests: [not_null]

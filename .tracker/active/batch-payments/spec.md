@@ -194,13 +194,13 @@ Catalog `pay`. Every table ends with `_logical_date date`, `_loaded_at timestamp
 
 - Target `trino` for the chain, target `fixture` (DuckDB, file `pay.duckdb`, time zone UTC) for tests. Models use only SQL that both run.
 - `generate_schema_name` returns the folder's prefix unchanged. Every model is a `table`, with `on_table_exists: replace` and `views_enabled: false` ([dbt-trino settings](https://docs.getdbt.com/reference/resource-configs/trino-configs)).
-- Snapshots use the timestamp strategy on `updated_at`, `hard_deletes: ignore`, [renamed meta columns](https://docs.getdbt.com/reference/resource-configs/snapshot_meta_column_names) (`dbt_scd_id` to `<entity>_sk`, `dbt_valid_from` to `valid_from`, `dbt_valid_to` to `valid_to`, `dbt_updated_at` to `source_updated_at`), and read the latest version per entity from `stg`. This strategy takes every date from `updated_at`, not from the clock, so a rerun changes nothing ([macro](https://github.com/dbt-labs/dbt-adapters/tree/main/dbt-adapters/src/dbt/include/global_project/macros/materializations/snapshots)).
+- Snapshots use the timestamp strategy on `updated_at`, `hard_deletes: ignore`, [renamed meta columns](https://docs.getdbt.com/reference/resource-configs/snapshot_meta_column_names) (`dbt_scd_id` to `<entity>_sk`, `dbt_valid_from` to `valid_from`, `dbt_valid_to` to `valid_to`, `dbt_updated_at` to `source_updated_at`), and read from `stg` the latest version per entity up to the logical date being built. This strategy takes every date from `updated_at`, not from the clock, so a rerun changes nothing ([macro](https://github.com/dbt-labs/dbt-adapters/tree/main/dbt-adapters/src/dbt/include/global_project/macros/materializations/snapshots)).
 - Override `trino__current_timestamp` to `current_timestamp(6)`, which the dbt-trino page asks for on Iceberg.
 - `stg`, `dim` and `fact` models have an enforced contract, an owner in `meta`, a description, and a description per column. Snapshots cannot have a contract, so the two history tables have the rest.
 
 ### dbt tests
 
-Unique and not-null on every key above. `accepted_values` on every column with a listed set. `relationships` from `fact.payment` to both dims. And one singular test each for: one `is_current` row per card and per merchant; no overlapping intervals; `fact.payment` has as many rows as `stg.payment`; `fx_rate_date <= payment_date`; the sums of `mart.payment_daily` equal those of `fact.payment`.
+Unique and not-null on every key above. `accepted_values` on every column with a listed set. `relationships` from `fact.payment` to both dims. And one singular test each for: one `is_current` row per card and per merchant; no overlapping intervals; `fact.payment` has as many rows as `stg.payment`; `fx_rate_date <= payment_date`; the sums of `mart.payment_daily` equal those of `fact.payment`; every version in `stg.card` and `stg.merchant` up to the logical date is in `dim`.
 
 ### The page
 

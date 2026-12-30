@@ -26,3 +26,5 @@ Risk: high: unproven, tests an approved choice
 - [ ] If it cannot work: the smallest failing SQL and the error are under Comments, the spec's fallback (`lead(updated_at)`) is run in the same toy project and shown to work, and "Further Notes" of the spec says so. Tickets 16 and 19 then follow the fallback.
 
 ## Comments
+
+- From ticket 16's review: prove on Trino that a snapshot recovers from a run that failed half way. Create `dim.<snapshot>__dbt_tmp` by hand before a day's run: the run fails with "already exists" without the pre-hook in the leaf's `dbt_project.yml`, and passes with it. DuckDB cannot show this, since its temporary names carry a timestamp. Checked so far: dbt-trino 1.12.0 uses dbt's default name, and the hook compiles to `"pay"."dim"."card_history__dbt_tmp"` for the `trino` target.

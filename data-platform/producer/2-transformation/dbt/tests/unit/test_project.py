@@ -61,5 +61,21 @@ def test_every_table_has_a_contract_an_owner_and_descriptions(manifest: dict) ->
     assert [gap for table in tables for gap in missing(table)] == []
 
 
+def test_a_snapshot_first_drops_the_temporary_table_of_a_failed_run(
+    manifest: dict,
+) -> None:
+    hooks = {
+        name: [hook["sql"] for hook in node["config"]["pre-hook"]]
+        for name, node in manifest["nodes"].items()
+        if node["resource_type"] == "snapshot"
+    }
+
+    drop = "drop table if exists {{ make_temp_relation(this) }}"
+    assert hooks == {
+        "snapshot.payments.dim__card_history": [drop],
+        "snapshot.payments.dim__merchant_history": [drop],
+    }
+
+
 def test_the_trino_target_parses_with_no_trino_running(tmp_path: Path) -> None:
     assert parse("trino", tmp_path)["metadata"]["adapter_type"] == "trino"
