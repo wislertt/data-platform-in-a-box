@@ -7,6 +7,10 @@ hash = "sha256:16899a8e660b2ab7b9d1d68bb6293ccfa8c80b100df39dddce1e132daa205a38"
 editable.extends = "    extends: [\"config:recommended\", \"abandonments:recommended\", \"schedule:weekly\"],\n"
 editable.repo = "    baseBranchPatterns: [\"develop\"],\n    // `bake update` owns Python, tool and action versions, and bake rewrites its managed workflows\n    enabledManagers: [\"custom.regex\", \"github-actions\"],\n    customManagers: [\n        {\n            customType: \"regex\",\n            description: \"Each component leaf's pinned images, as name:tag@digest\",\n            managerFilePatterns: [\"/(^|/)images\\\\.yaml$/\"],\n            matchStrings: [\n                \"(?<depName>[a-z0-9][a-z0-9._/-]*):(?<currentValue>[\\\\w.-]+)@(?<currentDigest>sha256:[a-f0-9]{64})\",\n            ],\n            datasourceTemplate: \"docker\",\n        },\n    ],\n    packageRules: [\n        {\n            description: \"From workflows, only the pinned runner label\",\n            matchManagers: [\"github-actions\"],\n            enabled: false,\n        },\n        {\n            matchManagers: [\"github-actions\"],\n            matchDatasources: [\"github-runners\"],\n            enabled: true,\n        },\n        {\n            description: \"Every pinned image in one weekly PR\",\n            matchManagers: [\"custom.regex\"],\n            groupName: \"pinned images\",\n        },\n        {\n            description: \"A new minor or major can break the proven version matrix, so it waits for a tick on the Dependency Dashboard\",\n            matchManagers: [\"custom.regex\"],\n            matchUpdateTypes: [\"minor\", \"major\"],\n            dependencyDashboardApproval: true,\n        },\n    ],\n"
 
+[managed-content.".github/settings.yml"]
+template = "bakelib.spaces.github_settings:github-settings.yml"
+hash = "sha256:f55f17a71a7a7f2ced4f4fbc65c7427e4ef158d160eea07f336e76b158f5cda4"
+
 [managed-content.".github/workflows/cd.yml"]
 template = "bakelib.spaces.github_actions:cd.yml"
 hash = "sha256:3fce1f1d5ede69901af709a6d544e43fa040833073ef510ee2be9e4a8fc981a1"

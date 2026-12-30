@@ -27,6 +27,7 @@ from bakelib import (
     RenovateSpace,
     SecurityGitHubActionsSpace,
     ZervFlowFactory,
+    ZervFlowGitHubSettingsSpace,
 )
 from bakelib.spaces.github_actions import ZERV_FLOW
 from object_store import DEFAULT_OBJECT_STORE, aws_config_path
@@ -79,6 +80,7 @@ class BaseRootBakebook(
     ChainSettings,
     EnvBakebook[GcpLandingZoneEnv],
     ZervFlowFactory,
+    ZervFlowGitHubSettingsSpace,
     PythonSpace,
     MetaBakebook,
     PreCommitSpace,
