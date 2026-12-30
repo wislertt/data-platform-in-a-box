@@ -81,7 +81,7 @@ class BaseRootBakebook(
     zerv_flow = ZERV_FLOW
     site_folder: str
     # GitHub Pages serves the repo under its name; a custom domain would make it "/"
-    site_base_prefix: str = "/e2e-data-platform-in-a-box/"
+    site_base_prefix: str = "/data-platform-in-a-box/"
     compose_project_name: str = ""
     object_store: str = DEFAULT_OBJECT_STORE
     local_aws_config: str = ""

@@ -1,4 +1,4 @@
-# e2e-data-platform-in-a-box
+# data-platform-in-a-box
 
 An end-to-end batch and streaming data platform for payments, with fraud detection (real-time and batch) as the thread through every part. One command will bring it up in local Docker. CI will run it end to end, deploy a static site, then tear it down, for $0: GitHub's free Actions, Pages, GHCR and Releases are the only cloud, and nothing runs 24/7.
 
