@@ -318,3 +318,11 @@ Departures from this spec go here.
     - `bake state push` refuses while the newest snapshot cannot be restored. `bake state rollback --yes` deletes that one.
     - After a pull or `bake handoff load` that did not finish, `bake state push` and `bake handoff save` refuse until one finishes or `bake down --volumes` deletes every volume.
     - `bake state rollback` and `bake state reset` without `--yes` exit 0 when nothing is saved, since there is nothing to delete.
+- 2026-12-30, ticket 12, the `github-release` backend. Affects the daily schedule that will use it.
+    - It locks with an asset, `bake-state.lock`, in the release. A killed job leaves it, and every later command stops until it is freed with the command the error prints.
+    - It needs `GITHUB_REPOSITORY`, and `contents: write` also to pull.
+    - It refuses an empty `ENV`. The daily schedule also needs an Actions `concurrency` group, since the lock makes a second job fail and not wait.
+    - Both backends refuse a label that holds two dots in a row or ends in a dot, since GitHub renames such a file.
+    - `bake state rollback --yes` and `bake state reset --yes` delete nothing when another command changed the snapshots after they were listed.
+    - After `--any-project`, later pushes delete the other project's snapshots. With the `local` backend, a `STATE_DIR` per project avoids this.
+    - `StateError` moved from `scripts/bakefile/state_store.py` to `scripts/bakefile/errors.py`, since both backends raise it.

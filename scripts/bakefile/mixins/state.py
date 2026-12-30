@@ -28,7 +28,7 @@ AnyProject = Annotated[
     bool,
     typer.Option(
         "--any-project",
-        help="Accept a newest snapshot saved from another Compose project, to move state between machines",
+        help="Accept a newest snapshot saved from another Compose project, to move state between machines; later pushes then delete the other project's snapshots",
     ),
 ]
 
@@ -85,8 +85,7 @@ class StateMixin(Bakebook):
                 planned = store.next_snapshot(label, accepted)
                 self.down(volumes=False)
                 save_volumes(project, Path(tmp), busybox_image(self.image_registry))
-                pushed = store.push(Path(tmp), planned)
-        _say(f"saved {pushed.saved.name}")
+                pushed = store.push(Path(tmp), planned, on_saved=_say_saved)
         _say_each("deleted", pushed.deleted)
 
     @command(group_name="state", name="pull")
@@ -120,32 +119,37 @@ class StateMixin(Bakebook):
         """Delete the newest snapshot, so the next pull restores the one before it."""
         with _clean_exit():
             store = self._state_store()
-            if self._confirmed(store.snapshots()[:1], yes):
+            shown = store.snapshots()[:1]
+            if self._confirmed(store, shown, yes):
                 with store.locked():
-                    _say_each("deleted", store.rollback())
+                    _say_each("deleted", store.rollback(shown))
 
     @command(group_name="state", name="reset")
     def state_reset(self, yes: Yes = False) -> None:
         """Delete every snapshot of ENV."""
         with _clean_exit():
             store = self._state_store()
-            if self._confirmed(store.snapshots(), yes):
+            shown = store.snapshots()
+            if self._confirmed(store, shown, yes):
                 with store.locked():
-                    _say_each("deleted", store.reset())
+                    _say_each("deleted", store.reset(shown))
 
     def _state_store(self) -> StateStore:
         env = self._env()
         backend = state_backend(self.state_backend, self.state_folder(env))
         return StateStore(backend, env)
 
-    def _confirmed(self, doomed: list[Snapshot], yes: bool) -> bool:
+    def _confirmed(self, store: StateStore, doomed: list[Snapshot], yes: bool) -> bool:
         """Whether to delete `doomed` now; otherwise name them, and exit 1 when `--yes` was missing."""
         if not doomed:
             _say(NO_STATE)
             return False
         if yes and not self.ctx.dry_run:
             return True
-        _say_each("would delete", doomed)
+        for snapshot in doomed:
+            project = store.project_of(snapshot)
+            origin = f" of Compose project {project}" if project else ""
+            _say(f"would delete {snapshot.name}{origin}")
         if not yes:
             console.error("nothing deleted; pass --yes to delete", markup=False)
             raise typer.Exit(1)
@@ -154,6 +158,10 @@ class StateMixin(Bakebook):
 
 def _say(line: str) -> None:
     console.echo(line, highlight=False, markup=False, soft_wrap=True)
+
+
+def _say_saved(snapshot: Snapshot) -> None:
+    _say(f"saved {snapshot.name}")
 
 
 def _say_each(done: str, snapshots: list[Snapshot]) -> None:

@@ -89,19 +89,23 @@ class FakeDocker:
         """Have each command that holds `words` wait for `resume`."""
         (self.folder / "pause").write_text(words)
 
-    def wait_until_paused(self) -> None:
-        for _ in range(600):
-            if (self.folder / "paused").exists():
-                return
+    def wait_until_paused(self, process: subprocess.Popen[str] | None = None) -> None:
+        """Wait for the pause: as long as `process` runs, or 30 seconds without one."""
+        waited = 0
+        while not (self.folder / "paused").exists():
+            if process.poll() is not None if process else waited == 600:
+                raise AssertionError("no command reached the pause")
+            waited += 1
             time.sleep(0.05)
-        raise AssertionError("no command reached the pause")
 
     def resume(self) -> None:
         (self.folder / "pause").unlink()
 
     def settings(self, project: str, **env: str) -> dict[str, str]:
+        """The environment of `bake`; a HOME of its own keeps the lock per project apart from another test run's."""
         path = f"{self.folder}{os.pathsep}{os.environ['PATH']}"
-        return {"ENV": "d", "COMPOSE_PROJECT_NAME": project, "PATH": path} | env
+        home = {"HOME": str(self.folder)}
+        return {"ENV": "d", "COMPOSE_PROJECT_NAME": project, "PATH": path} | home | env
 
     def bake(self, project: str, *args: str, **env: str) -> tuple[int, str]:
         return run_bake(*args, env=self.settings(project, **env))

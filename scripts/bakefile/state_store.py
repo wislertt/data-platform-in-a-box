@@ -2,34 +2,36 @@
 
 import filecmp
 import gzip
+import json
+import os
 import re
 import shutil
 import tarfile
 import tempfile
 import zlib
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
 
+from scripts.bakefile.errors import StateError
 from scripts.bakefile.handoff import (
     CHUNK_BYTES,
+    MANIFEST,
     HandoffError,
     Saved,
     exclusive,
     read_saved,
 )
+from scripts.bakefile.state_github import GitHubReleaseBackend
 
 BackendName = Literal["local", "github-release"]
 KEEP = 3
 LABEL = re.compile(r"[A-Za-z0-9._-]+")
 LAST_NUMBER = 999_999
 PART = ".state-push.part"
-
-
-class StateError(RuntimeError):
-    """The state store refused or failed; the message says why."""
+UNREADABLE = (EOFError, gzip.BadGzipFile, tarfile.TarError, zlib.error)
 
 
 @dataclass(frozen=True, order=True)
@@ -65,6 +67,10 @@ class StateBackend(Protocol):
 
     def load(self, name: str, to: Path) -> Path:
         """Copy the file `name` into the folder `to` and return the copy."""
+        ...
+
+    def file(self, name: str) -> Path | None:
+        """The file `name` itself, or None when reading it needs a download."""
         ...
 
     def delete(self, name: str) -> None:
@@ -113,6 +119,9 @@ class LocalBackend:
     def load(self, name: str, to: Path) -> Path:
         return Path(shutil.copyfile(self.folder / name, to / name))
 
+    def file(self, name: str) -> Path:
+        return self.folder / name
+
     def delete(self, name: str) -> None:
         (self.folder / name).unlink()
 
@@ -122,11 +131,14 @@ class LocalBackend:
 
 
 def state_backend(name: BackendName, folder: Path) -> StateBackend:
-    """The backend `name`; `local` keeps its files in `folder`."""
+    """The backend `name`; `local` keeps its files in `folder`, `github-release` in the repo GITHUB_REPOSITORY names."""
     if name == "local":
         return LocalBackend(folder)
-    # TODO: ticket 12 adds the github-release backend here
-    raise StateError(f"STATE_BACKEND {name} is not built yet; use local")
+    if os.environ.get("ENV") == "":
+        raise StateError(
+            "ENV is empty; the github-release backend needs it set, or unset for d"
+        )
+    return GitHubReleaseBackend(os.environ.get("GITHUB_REPOSITORY", ""))
 
 
 class StateStore:
@@ -154,6 +166,10 @@ class StateStore:
             raise StateError(
                 f"label {label!r} may hold only letters, digits, . _ and -"
             )
+        if ".." in label or label.endswith("."):
+            raise StateError(
+                f"label {label!r} may not hold two dots in a row or end in a dot, since GitHub renames such a file"
+            )
         with tempfile.TemporaryDirectory() as tmp:
             newest = self.pull(Path(tmp), project)
         number = newest.number + 1 if newest else 1
@@ -161,14 +177,22 @@ class StateStore:
             raise StateError(f"no number is left after {LAST_NUMBER}")
         return Snapshot(number, f"state-{self._env}-{number:06d}-{label}.tar.gz")
 
-    def push(self, volumes: Path, snapshot: Snapshot) -> Pushed:
-        """Save the folder `save_volumes` wrote as `snapshot`, which `next_snapshot` gave, then delete all but the newest KEEP."""
+    def push(
+        self,
+        volumes: Path,
+        snapshot: Snapshot,
+        on_saved: Callable[[Snapshot], None] = lambda _: None,
+    ) -> Pushed:
+        """Save the folder `save_volumes` wrote as `snapshot`, which `next_snapshot` gave, call `on_saved`, then delete all but the newest KEEP."""
         with tempfile.TemporaryDirectory() as tmp:
             archive = Path(tmp) / snapshot.name
             with tarfile.open(archive, "w:gz") as tar:
-                tar.add(volumes, arcname=".")
+                # the manifest goes first, so `project_of` need not read the volumes
+                for file in sorted(volumes.iterdir(), key=lambda f: f.name != MANIFEST):
+                    tar.add(file, file.name)
             _unpack(archive, Path(tmp) / "unpacked")
             self._backend.save(archive)
+        on_saved(snapshot)
         return Pushed(snapshot, self._delete(self.snapshots()[KEEP:]))
 
     def pull(self, to: Path, project: str | None) -> Snapshot | None:
@@ -187,17 +211,44 @@ class StateStore:
         if project not in (None, saved.project):
             raise StateError(
                 f"{snapshot.name} was saved from Compose project {saved.project}, not"
-                f" {project}; pass --any-project to go on"
+                f" {project}; pass --any-project to go on. Later pushes then delete the"
+                f" snapshots of {saved.project}; with STATE_BACKEND=local, a STATE_DIR of"
+                " its own per project keeps both"
             )
         return snapshot
 
-    def rollback(self) -> list[Snapshot]:
-        """Delete the newest snapshot; return what was deleted."""
-        return self._delete(self.snapshots()[:1])
+    def project_of(self, snapshot: Snapshot) -> str | None:
+        """The Compose project `snapshot` was saved from; None when that needs a download or cannot be read."""
+        file = self._backend.file(snapshot.name)
+        if file is None:
+            return None
+        try:
+            with tarfile.open(file, "r:gz") as tar:
+                first = tar.next()
+                if first is None or first.name != MANIFEST:
+                    return None
+                manifest = tar.extractfile(first)
+                return str(json.load(manifest)["project"]) if manifest else None
+        except (*UNREADABLE, OSError, KeyError, TypeError, ValueError):
+            return None
 
-    def reset(self) -> list[Snapshot]:
-        """Delete every snapshot of this environment; return them."""
-        return self._delete(self.snapshots())
+    def rollback(self, shown: list[Snapshot] | None = None) -> list[Snapshot]:
+        """Delete the newest snapshot, and only if it is the one in `shown` when that is given; return what was deleted."""
+        return self._delete_shown(self.snapshots()[:1], shown)
+
+    def reset(self, shown: list[Snapshot] | None = None) -> list[Snapshot]:
+        """Delete every snapshot of this environment, and only if they are those in `shown` when that is given; return them."""
+        return self._delete_shown(self.snapshots(), shown)
+
+    def _delete_shown(
+        self, doomed: list[Snapshot], shown: list[Snapshot] | None
+    ) -> list[Snapshot]:
+        if shown not in (None, doomed):
+            raise StateError(
+                "another command changed the snapshots just before this one; nothing"
+                " deleted. Look at `bake state list` and try again"
+            )
+        return self._delete(doomed)
 
     def _delete(self, snapshots: list[Snapshot]) -> list[Snapshot]:
         """Delete `snapshots`, oldest first, so a delete that fails part way leaves the newest."""
@@ -213,13 +264,7 @@ def _unpack(archive: Path, to: Path) -> Saved:
         with tarfile.open(archive, "r:gz") as tar:
             tar.extractall(to, filter="data")
         return read_saved(to)
-    except (
-        EOFError,
-        HandoffError,
-        gzip.BadGzipFile,
-        tarfile.TarError,
-        zlib.error,
-    ) as error:
+    except (*UNREADABLE, HandoffError) as error:
         raise StateError(f"{archive.name} is not a usable snapshot: {error}") from error
 
 

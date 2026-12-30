@@ -1,4 +1,4 @@
-"""The state store on a temporary folder, through its interface and through `bake state`; needs no Docker."""
+"""The state store on a temporary folder and a fake `gh`, through its interface and through `bake state`; needs no Docker."""
 
 import gzip
 import io
@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from platform_kit.compose import project_name
 
+from scripts.bakefile.state_github import GitHubReleaseBackend
 from scripts.bakefile.state_store import (
     LocalBackend,
     Pushed,
@@ -22,6 +23,7 @@ from scripts.bakefile.state_store import (
     StateStore,
 )
 from tests.fake_docker import FakeDocker, tar_of
+from tests.fake_gh import REPO_NAME, FakeGh
 from tests.helpers import REPO, loaded_bakebook, run_bake
 
 DAYS = ["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04"]
@@ -35,9 +37,35 @@ def folder(tmp_path: Path) -> Path:
     return tmp_path / "state"
 
 
-@pytest.fixture(params=["local"])
-def backend(request: pytest.FixtureRequest, folder: Path) -> StateBackend:
-    return {"local": lambda: LocalBackend(folder)}[request.param]()
+@pytest.fixture(autouse=True)
+def gh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeGh:
+    gh = FakeGh(tmp_path / "fake-gh")
+    gh.use_in(monkeypatch)
+    return gh
+
+
+@pytest.fixture(params=["local", "github-release"])
+def backend(request: pytest.FixtureRequest, folder: Path, gh: FakeGh) -> StateBackend:
+    if request.param == "local":
+        return LocalBackend(folder)
+    gh.release.mkdir()
+    return GitHubReleaseBackend(REPO_NAME)
+
+
+@pytest.fixture
+def plant(backend: StateBackend, folder: Path, gh: FakeGh) -> Callable[[Path], None]:
+    """Put a copy of a file on the backend under its own name, in place of what is there."""
+
+    def on_github(file: Path) -> None:
+        if file.name in gh.names():
+            gh.take_away(file.name)
+        gh.put(file.name, file.read_bytes())
+
+    def in_folder(file: Path) -> None:
+        folder.mkdir(exist_ok=True)
+        shutil.copyfile(file, folder / file.name)
+
+    return in_folder if isinstance(backend, LocalBackend) else on_github
 
 
 @pytest.fixture
@@ -262,14 +290,57 @@ def test_a_push_never_replaces_a_saved_snapshot(
     assert pulled_day(store, tmp_path / "pulled") == "first"
 
 
-def test_a_push_after_the_last_number_is_refused(
-    folder: Path, store: StateStore
+@pytest.mark.parametrize("label", ["v1..2", "v1.", "."])
+def test_a_label_github_would_change_is_refused_on_both_backends(
+    store: StateStore, label: str
 ) -> None:
-    folder.mkdir()
-    (folder / "state-d-999999-last.tar.gz").touch()
+    with pytest.raises(StateError, match="dot"):
+        store.next_snapshot(label, PROJECT)
 
-    with pytest.raises(StateError, match="999999"):
+
+def test_a_push_after_the_last_number_is_refused(
+    backend: StateBackend,
+    store: StateStore,
+    tmp_path: Path,
+    plant: Callable[[Path], None],
+) -> None:
+    push(store, tmp_path, DAYS[0])
+    last = tmp_path / "state-d-999999-last.tar.gz"
+    backend.load(NAMES[0], tmp_path).rename(last)
+    plant(last)
+
+    with pytest.raises(StateError, match="no number is left"):
         store.next_snapshot("x", PROJECT)
+
+
+def test_a_rollback_or_reset_of_other_snapshots_than_the_shown_ones_is_refused(
+    store: StateStore, tmp_path: Path
+) -> None:
+    push(store, tmp_path, *DAYS[:2])
+    shown = store.snapshots()
+    push(store, tmp_path, DAYS[2])
+
+    with pytest.raises(StateError, match="nothing deleted"):
+        store.rollback(shown[:1])
+    with pytest.raises(StateError, match="nothing deleted"):
+        store.reset(shown)
+
+    assert names(store) == NAMES[2::-1]
+    assert store.rollback(store.snapshots()[:1])[0].name == NAMES[2]
+    assert len(store.reset(shown)) == 2
+
+
+def test_a_push_says_what_it_saved_before_it_deletes(
+    store: StateStore, tmp_path: Path
+) -> None:
+    push(store, tmp_path, *DAYS[:3])
+    there: list[list[str]] = []
+    saved = saved_volumes(tmp_path / "fourth", DAYS[3])
+    planned = store.next_snapshot(DAYS[3], PROJECT)
+
+    store.push(saved, planned, on_saved=lambda _: there.append(names(store)))
+
+    assert there == [NAMES[::-1]]
 
 
 def test_only_the_owner_can_read_a_snapshot(folder: Path, tmp_path: Path) -> None:
@@ -405,13 +476,18 @@ def gzip_of_no_tar(archive: Path) -> None:
     "corrupt", [flip_last_checksum, cut_in_half, not_an_archive, gzip_of_no_tar]
 )
 def test_a_corrupt_archive_fails_the_pull(
-    folder: Path, tmp_path: Path, corrupt: Callable[[Path], None]
+    backend: StateBackend,
+    store: StateStore,
+    tmp_path: Path,
+    plant: Callable[[Path], None],
+    corrupt: Callable[[Path], None],
 ) -> None:
-    store = StateStore(LocalBackend(folder), "d")
     push(store, tmp_path, DAYS[0])
-    corrupt(folder / NAMES[0])
+    snapshot = backend.load(NAMES[0], tmp_path)
+    corrupt(snapshot)
+    plant(snapshot)
 
-    with pytest.raises(StateError, match=NAMES[0]):
+    with pytest.raises(StateError, match=f"{NAMES[0]} is not a usable snapshot"):
         store.pull(tmp_path / "pulled", PROJECT)
 
 
@@ -522,6 +598,7 @@ def test_a_delete_without_yes_names_the_snapshots_keeps_them_and_exits_1(
     assert code == 1
     assert "--yes" in output
     assert [name for name in NAMES if name in output] == named
+    assert output.count(f"of Compose project {PROJECT}") == len(named)
     assert files(three_pushed) == NAMES[:3]
 
 
@@ -580,19 +657,29 @@ def test_a_mistyped_backend_is_refused(three_pushed: Path) -> None:
     assert files(three_pushed) == NAMES[:3]
 
 
-@pytest.mark.parametrize(
-    "args",
-    [["reset", "--yes"], ["rollback", "--yes"], ["pull"], ["push", "--label", "x"]],
-)
-def test_the_github_release_backend_says_it_is_not_built_and_deletes_nothing(
-    three_pushed: Path, args: list[str]
+def test_the_default_backend_is_local(three_pushed: Path, gh: FakeGh) -> None:
+    env = {"ENV": "d", "STATE_DIR": str(three_pushed)}
+
+    code, output = run_bake("state", "list", env=env, unset=("STATE_BACKEND",))
+
+    assert code == 0, output
+    assert output.split() == NAMES[2::-1]
+    assert gh.calls() == []
+
+
+@pytest.mark.parametrize("repo", ["", "no-owner", "a/b/c", "../x"])
+def test_the_github_release_backend_without_a_repo_is_refused(
+    three_pushed: Path, gh: FakeGh, repo: str
 ) -> None:
     code, output = bake_state(
-        three_pushed, "state", *args, STATE_BACKEND="github-release"
+        *(three_pushed, "state", "reset", "--yes"),
+        STATE_BACKEND="github-release",
+        GITHUB_REPOSITORY=repo,
     )
 
     assert code == 1
-    assert "github-release is not built yet" in output
+    assert "GITHUB_REPOSITORY" in output
+    assert gh.calls() == []
     assert files(three_pushed) == NAMES[:3]
 
 
@@ -710,7 +797,7 @@ def test_a_state_command_while_a_push_runs_is_refused(
     docker.pause_on(f"{PROJECT}_store:/volume:ro")
     env = {"STATE_BACKEND": "local", "STATE_DIR": str(folder)}
     pushing = docker.start_bake(PROJECT, "state", "push", "--label", DAYS[1], **env)
-    docker.wait_until_paused()
+    docker.wait_until_paused(pushing)
 
     code, output = state(docker, folder, *args)
 
@@ -751,6 +838,8 @@ def test_a_pull_of_another_projects_snapshot_needs_any_project(
 
     assert code == 1
     assert "--any-project" in output
+    assert "STATE_DIR" in output
+    assert f"delete the snapshots of {PROJECT}" in output
     assert docker.content(f"{OTHER}_data") == "theirs"
     code, output = state(docker, folder, "pull", "--any-project", project=OTHER)
     assert code == 0, output
