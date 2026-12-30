@@ -53,7 +53,7 @@ Built in P3. The simulator plans dated scenarios. The daily `p` run meets them i
 
 Planned: each folder below arrives with the first PR that puts a component in it. Today the root holds the root bakebook with its code in `scripts/bakefile/`, one leaf under `data-platform/undercurrents/platform/`: `object-store/` (one subfolder per option, and its own pin file), one under `data-platform/producer/1-ingestion/`: `batch-ingest/` (the hello writer, a stub for stage `2-batch`), and one under `data-platform/consumer/`: `site/` (the export and the Astro page, a stub for stage `5-site`).
 
-The product's leaves sit in `data-platform/`, which separates them from the repo's tooling (`scripts/`, `tests/`, `docs/`). Inside it, four folders split by ownership, using the lifecycle and undercurrents of _Fundamentals of Data Engineering_ (Reis and Housley): generation, producer, consumer and undercurrents, as the [glossary](../../GLOSSARY.md) defines them.
+The product's leaves sit in `data-platform/`, which separates them from the repo's tooling (`scripts/`, `tests/`, `docs/`). It holds the whole simulated platform, its sources and its users included. Inside it, four folders split by ownership, using the lifecycle and undercurrents of _Fundamentals of Data Engineering_ (Reis and Housley): generation, producer, consumer and undercurrents, as the [glossary](../../GLOSSARY.md) defines them.
 
 Each leaf folder stands for one repo in a real data platform: one owning team, one toolchain, its own sub bakebook, its own tests and its own image pins. No leaf exists only to hold other leaves' pins, as no real repo does. The folders above the leaves only group repos by ownership, like teams in a GitHub org. Versioning and release stay one process for the whole repo.
 
