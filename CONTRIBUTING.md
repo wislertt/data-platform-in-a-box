@@ -38,4 +38,6 @@ Work is tracked as markdown files under `.tracker/`, committed to git. Read `doc
 - `docs/adr/`: the decisions that are hard to reverse, with their reasons.
 - `GLOSSARY.md`: the domain terms.
 - `AGENTS.md` › Rules: the repo's rules, including the leaf tests to run before a pull request.
-- `tests/e2e/`: the e2e test, which `bake test` skips. With Docker running, run it with `uv run pytest tests/e2e`. It runs `bake e2e` for two logical dates and a rerun in a Compose project of its own, and leaves the built page in `data-platform/consumer/site/build/<compose project>/`.
+- `tests/e2e/`: the e2e tests, which `bake test` skips. With Docker running, run them with `uv run pytest tests/e2e`. `test_chain.py` runs `bake e2e` for two logical dates in a Compose project of its own; the other files cover stage `2-batch`, Airflow, `bake measure`, `bake handoff` and `bake state`.
+- `tests/acceptance/`: the acceptance tests, which `bake test` skips too. With Docker running, run one file at a time: `uv run pytest tests/acceptance/<file>`. CI runs them inside its `e2e` check.
+- `tests/acceptance/long/`: the long run, for CI only. The workflow `long-run` runs it weekly for 10 days, and by hand for up to 30. GitHub turns its schedule off after 60 days with no repository activity; `gh workflow enable long-run.yml` turns it back on.

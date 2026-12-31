@@ -123,7 +123,7 @@ def test_running_the_last_date_again_changes_no_table(four_days: FourDays) -> No
 
 
 def rule_breakers() -> dict[str, str]:
-    """For each of the spec's "dbt tests", SQL that returns the rows that break it."""
+    """For each rule the dbt tests check, SQL that returns the rows that break it."""
     queries = {}
     for table, key in TABLE_KEYS.items():
         schema, name = table.split(".")

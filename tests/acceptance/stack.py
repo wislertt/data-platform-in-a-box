@@ -59,7 +59,7 @@ class Stack:
         return self._query("postgres", sqls)
 
     def lakehouse_hashes(self, schemas: tuple[str, ...]) -> dict[str, str]:
-        """The content hash of every table in `schemas`, each of the spec's tables among them."""
+        """The content hash of every table in `schemas`, each table of the payments chain among them."""
         listed = ", ".join(f"'{schema}'" for schema in schemas)
         [found] = self.trino(
             "select table_schema, table_name from pay.information_schema.tables"

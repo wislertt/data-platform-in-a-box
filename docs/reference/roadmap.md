@@ -14,7 +14,7 @@ Each phase ends green in CI and deployed, so the repo is a working portfolio pie
 
 ## Batch payments milestone
 
-One milestone built P0 PRs 05 to 09, 11 and 14 together with the first part of P1. Its spec and tickets are in `.tracker/archive/batch-payments/`.
+One milestone built P0 PRs 05 to 09, 11 and 14 together with the first part of P1, released as `v0.0.1`.
 
 Built from P1:
 

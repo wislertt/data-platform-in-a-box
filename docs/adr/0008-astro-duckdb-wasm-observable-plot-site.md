@@ -10,7 +10,7 @@ The site is an Astro static site. DuckDB-WASM reads the `exp` exports twice: in 
 
 The evidence behind this choice, checked on 2026-12-12, is in the [site tool research](../research/site-tool.md).
 
-Not built yet: P0 PR 09 builds the stub site.
+Built: a static Astro page with the payments table. It reads the export at build time with DuckDB's Node package. Still to come: DuckDB-WASM, in-browser SQL and the charts in Observable Plot.
 
 ## Considered options
 

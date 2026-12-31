@@ -73,7 +73,9 @@ class BasePostgresBakebook(EnvBakebook[GcpLandingZoneEnv], PythonSpace):
                 help="One statement, a `;` only at its end; repeat to run more, in order"
             ),
         ],
-        out: Annotated[Path, typer.Option(help="Where the JSON results go")],
+        out: Annotated[
+            Path, typer.Option(help="Where the JSON results go", dir_okay=False)
+        ],
     ) -> None:
         """Run each --sql on database `payments` as `sa_payments` and write the results to --out as JSON."""
         if not out.parent.is_dir():

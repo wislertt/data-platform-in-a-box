@@ -26,9 +26,9 @@ Already there: bakefile writes `.github/settings.yml` with the merge settings an
 
 **Rules:**
 
-- Install the GitHub Settings app before the file reaches `main`.
+- The GitHub Settings app is installed, and `.github/settings.yml` has been on `main` since `v0.0.1`: squash merges only and the labels. A change takes effect when it reaches `main`.
 - List every label, ruleset and environment to keep: the app deletes the rest.
-- The file takes effect only from `main`, so it lands with the P0 milestone (PR 17).
+- Before the file with `repo` environments reaches `main`, it lists every one to keep: `d`, `n`, `p`, `p-approval` and `github-pages`. The app deletes the ones a filled list leaves out.
 - The Pages code is generic, in `scripts/bakefile/`: every project value is a parameter. It goes through `gh`, is idempotent and has a dry run, with tests against a fake `gh`.
 
 **Acceptance:**
