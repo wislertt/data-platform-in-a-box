@@ -10,11 +10,11 @@ Blocked by: 12, 13, 15
 
 **Includes:**
 
-- The P0 milestone: `develop` squash-merges into `main` (first real release `v0.1.0`), is deleted and recreated from `main`.
+- The P0 milestone: `develop` squash-merges into `main` (release `v0.1.0`), is deleted and recreated from `main`.
 
 **Decided:**
 
-- No earlier, smaller `v0.1.0` milestone: the P0 plan stays as written (2026-12-23).
+- No earlier, smaller `v0.1.0` milestone: the P0 plan stays as written (2026-12-23). The batch payments milestone went to `main` as the patch `v0.0.1` (2026-12-31), so `v0.1.0` still marks the end of P0.
 
 **Acceptance:**
 

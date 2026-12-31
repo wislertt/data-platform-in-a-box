@@ -1,6 +1,6 @@
 """Ticket 10's memory proof: the real core, 30 landed days, then Trino and the toy dbt project, under the sampler.
 
-From the repo root: `heavy-run uv run python .tracker/active/batch-payments/research/memory_proof.py OUT`.
+From the repo root: `heavy-run uv run python .tracker/archive/batch-payments/research/memory_proof.py OUT`.
 Needs Docker and the leaves' environments (`uv sync --all-groups --all-extras` in each). OUT gets each
 step's output, every sample and result.json; the Compose project it makes is removed at the end.
 """

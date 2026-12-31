@@ -10,7 +10,7 @@ A first pass built all of P0 in one branch, `backup/p0-foundations`, kept on Git
 
 The [P0 pull requests](../../../../docs/reference/roadmap.md#p0-pull-requests) table on the roadmap is the map: what each PR adds, its demo, what blocks it and the build order. Each open PR has one seed in `prs/`. Before a PR starts, `/grill-with-docs` on its seed, then `/to-spec` into `.tracker/active/<branch-slug>/`; the spec absorbs the seed and the seed file is deleted (see `docs/agents/issue-tracker.md`).
 
-PRs 05 to 09, 11 and 14 went another way. One grilling for the batch payments milestone replaced one per PR, and its spec, `.tracker/active/batch-payments/spec.md`, absorbed their seeds. The milestone built the payments chain in place of the stub chain. Where this spec says stub chain or `raw.hello`, read the payments chain and its tables; where the two specs differ, the milestone's spec wins. PR 04 is skipped for now, so no other PR waits for it.
+PRs 05 to 09, 11 and 14 went another way. One grilling for the batch payments milestone replaced one per PR, and its spec, `.tracker/archive/batch-payments/spec.md`, absorbed their seeds. The milestone built the payments chain in place of the stub chain. Where this spec says stub chain or `raw.hello`, read the payments chain and its tables; where the two specs differ, the milestone's spec wins. PR 04 is skipped for now, so no other PR waits for it.
 
 The user stories and decisions below describe P0 as a whole; each PR seed says which part it delivers.
 

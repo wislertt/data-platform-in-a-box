@@ -14,15 +14,15 @@ R=wislertt/data-platform-in-a-box
 
 ## Your choices at a glance
 
-| Choice                                                         | Recommendation                                        | Step                                       |
-| -------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------ |
-| Change the ADRs and `CONTRIBUTING.md` as written here?         | yes                                                   | [2](#2-change-the-adrs-and-contributingmd) |
-| Release `v0.1.0` now, though the P0 plan says no milestone yet | yes                                                   | [4](#4-merge-to-main-and-release-v010)     |
-| Let the Settings app change the repo's settings?               | yes, after you know if it is installed                | [4](#4-merge-to-main-and-release-v010)     |
-| Keep `p`'s data on a public release?                           | yes, it is generated data; look at one snapshot first | [5](#5-start-the-daily-schedule-for-p)     |
-| Which leftover work comes next?                                | the daily schedule                                    | [6](#6-pick-the-leftover-work)             |
-| Copy the Docker images to GHCR?                                | only when Docker Hub limits or outages hurt           | [7](#7-public-images-on-ghcr)              |
-| Parked questions                                               | one line each                                         | [8](#8-answer-the-parked-questions)        |
+| Choice                                                 | Recommendation                                        | Step                                       |
+| ------------------------------------------------------ | ----------------------------------------------------- | ------------------------------------------ |
+| Change the ADRs and `CONTRIBUTING.md` as written here? | yes                                                   | [2](#2-change-the-adrs-and-contributingmd) |
+| Release now, though the P0 plan says no milestone yet  | done, as the patch `v0.0.1`                           | [4](#4-merge-to-main-and-release-v001)     |
+| Let the Settings app change the repo's settings?       | done: it is installed and ran                         | [4](#4-merge-to-main-and-release-v001)     |
+| Keep `p`'s data on a public release?                   | yes, it is generated data; look at one snapshot first | [5](#5-start-the-daily-schedule-for-p)     |
+| Which leftover work comes next?                        | the daily schedule                                    | [6](#6-pick-the-leftover-work)             |
+| Copy the Docker images to GHCR?                        | only when Docker Hub limits or outages hurt           | [7](#7-public-images-on-ghcr)              |
+| Parked questions                                       | one line each                                         | [8](#8-answer-the-parked-questions)        |
 
 ## 1. Read the result
 
@@ -295,108 +295,14 @@ It does not bring back the old page of `d`; the next deploy replaces it.
 
 The final pull request is [15](https://github.com/wislertt/data-platform-in-a-box/pull/15), and [its checks](https://github.com/wislertt/data-platform-in-a-box/pull/15/checks) are the [done check](spec.md#done-checks) D9: merge only when all of them are green.
 
-## 4. Merge to `main` and release `v0.1.0`
+## 4. Merge to `main` and release `v0.0.1`
 
-**What it does:** puts `develop` on `main` as one commit. That push starts [`cd.yml`](../../../.github/workflows/cd.yml), which does all of this without asking you again:
+**Done on 2026-12-31.** `develop` went to `main` as one commit, `61d92fa`, and `develop` was made again from `main`.
 
-- It cuts the release and its version tags.
-- It deploys `d`, `n` and `p`. The [public page](https://wislertt.github.io/data-platform-in-a-box/) changes. The approval that a pull request needs for `p` does not apply here.
-- If the GitHub Settings app is installed, the app applies [`.github/settings.yml`](../../../.github/settings.yml).
-
-**Why it waits:** it is public, and a release is hard to take back.
-
-**Needs first:** step 3, and the two decisions below.
-
-### Decide: a release now, or later
-
-The P0 plan says that no `v0.1.0` comes before the P0 milestone is complete ([seed 17](../../backlog/platform-plan/p0/prs/17-p0-milestone.md); a seed is a short plan file for work not started). It waits for seeds 12, 13 and 15. This page's ticket asks for the release now. The two disagree, so you decide.
-
-Recommendation: release now, and tell the agent to correct seed 17. The daily schedule, Renovate and the settings file all work only from `main`, so waiting blocks them.
-
-### Decide: the Settings app
-
-`.github/settings.yml` takes effect only from `main`, and only if the app is installed. Whether it is installed was not verified: it needs your login.
-
-1. Open the repo on GitHub, then Settings, then "GitHub Apps" under "Integrations".
-2. Look for an app named "Settings".
-
-If it is there, the merge changes these settings, by the [app's code](https://github.com/repository-settings/app):
-
-- Only squash merges stay. Merge commits and rebase merges are allowed today, and would be turned off.
-- The title and message of a squash come from the pull request's title and the commit messages.
-- The labels `pre-release`, `released` and `semantic-release` are added. The three `deploy-` labels stay.
-- Rulesets and environments do not change, since the file lists none.
-
-If it is not there, nothing changes. To get the same merge rule without the app:
-
-```sh
-gh repo edit "$R" --enable-merge-commit=false --enable-rebase-merge=false
-```
-
-Recommendation: let it apply. You already merge only by squash. To install it, use <https://github.com/apps/settings> before the merge, for this repo only.
-
-**Check:** the first command should print `false`, `false`, `true`. The second should list six labels if the app ran.
-
-```sh
-gh repo view "$R" --json mergeCommitAllowed,rebaseMergeAllowed,squashMergeAllowed \
-  --jq '.mergeCommitAllowed, .rebaseMergeAllowed, .squashMergeAllowed'
-gh label list --repo "$R"
-```
-
-**Undo:** `gh repo edit "$R" --enable-merge-commit --enable-rebase-merge`. While the app is installed, change the file too, or the app sets it back later.
-
-### Merge and release
-
-**The title decides the version.** It must hold `[MINOR]`. A plain `feat:` title gives `v0.0.1`, and so does a title with a `/` in it. This was tested by giving such titles to the release tool with this repo's [`.releaserc.mjs`](../../../.releaserc.mjs).
-
-Note where the public pages are now, for the undo:
-
-```sh
-gh api "repos/$R/git/ref/heads/gh-pages" --jq .object.sha
-```
-
-Open the pull request. CI also pushes a pre-release tag for it, because its branch is `develop`:
-
-```sh
-git fetch origin
-gh pr create --draft --repo "$R" --base main --head develop \
-  --title "feat: [MINOR] batch payments milestone" \
-  --body "The first milestone: the payments chain from the simulator to the public page."
-PR=$(gh pr view develop --repo "$R" --json url --jq .url)
-pr-ci-ready "$PR"
-```
-
-If `pr-ci-ready` exits 4, run it again. `long-run` does not run on a pull request: after the merge, `gh workflow run long-run.yml --repo "$R" -f days=30` starts the 30-day run, which can take up to 4 hours.
-
-When CI is green and no open pull request has a `deploy-` label (its deploy lock would make this release's deploy of that environment fail or wait):
-
-```sh
-gh pr ready "$PR"
-gh pr merge "$PR" --squash \
-  --subject "feat: [MINOR] batch payments milestone" \
-  --body "$(git log origin/main..origin/develop --format=%b | grep -i '^co-authored-by' | sort -fu)"
-```
-
-GitHub deletes `develop` after this merge. Make it again from `main`, as the branch model asks:
-
-```sh
-git fetch origin
-git push origin origin/main:refs/heads/develop
-```
-
-Your local `develop` still has the old history. With `git status` clean and nothing unpushed on it: `git switch develop`, then `git reset --hard origin/develop`.
-
-**Check:**
-
-```sh
-gh run list --repo "$R" --workflow cd --limit 1
-gh run watch <run id> --repo "$R" --exit-status
-gh release view v0.1.0 --repo "$R"
-```
-
-- The [public page](https://wislertt.github.io/data-platform-in-a-box/), [`d`](https://wislertt.github.io/data-platform-in-a-box/d/) and [`n`](https://wislertt.github.io/data-platform-in-a-box/n/) show "Payments" and yesterday's date in UTC.
-- If only a deploy failed, rerun it: `gh run rerun <run id> --repo "$R" --failed`. Do this only while that commit is still the newest on `main`.
-- If the release has the wrong number, stop and tell the agent. Do not merge again to fix it.
+- **Release:** [`v0.0.1`](https://github.com/wislertt/data-platform-in-a-box/releases/tag/v0.0.1), a patch by the owner's choice. `v0.1.0` stays for the end of P0 ([seed 17](../../backlog/platform-plan/p0/prs/17-p0-milestone.md)). A title decides the version: it needs `[MINOR]`, and no `/`, to give a minor release.
+- **Deploys:** `d`, `n` and `p` passed. The [public page](https://wislertt.github.io/data-platform-in-a-box/), [`d`](https://wislertt.github.io/data-platform-in-a-box/d/) and [`n`](https://wislertt.github.io/data-platform-in-a-box/n/) show "Payments" and 2026-12-30.
+- **Settings:** only squash merges are allowed now, and the labels `pre-release`, `released` and `semantic-release` exist, as [`.github/settings.yml`](../../../.github/settings.yml) asks. To undo it, change that file on `main`, or the Settings app sets it back.
+- **The 30-day run** can now start by hand: `gh workflow run long-run.yml --repo "$R" -f days=30`. It can take up to 4 hours.
 
 **Undo:** prefer a fix in a new pull request. If it must go: in a new terminal, first find the pull request again:
 
@@ -407,9 +313,9 @@ PR=$(gh pr list --repo "$R" --state merged --head develop --base main --limit 1 
 
 Then:
 
-1. `gh release delete v0.1.0 --repo "$R" --cleanup-tag` deletes the release and its tag. The tags `v0` and `v0.1` stay; delete each with `git push origin :refs/tags/v0` and `git push origin :refs/tags/v0.1`.
+1. `gh release delete v0.0.1 --repo "$R" --cleanup-tag` deletes the release and its tag. The tags `v0` and `v0.0` stay; delete each with `git push origin :refs/tags/v0` and `git push origin :refs/tags/v0.0`.
 2. `gh pr revert "$PR" --draft --title "revert: batch payments milestone"`, then merge that pull request. It takes `cd.yml` off `main` too, so nothing deploys and the public pages stay as they are.
-3. Put the old pages back with the commit you noted: `gh api --method PATCH "repos/$R/git/refs/heads/gh-pages" -f sha=<old commit> -F force=true`. Not verified: GitHub may no longer have that commit.
+3. Put the old pages back with their commit from before the merge, `d6e50f1a3805f68344622e87189e2725db79f95c`: `gh api --method PATCH "repos/$R/git/refs/heads/gh-pages" -f sha=<old commit> -F force=true`. Not verified: GitHub may no longer have that commit.
 
 To release it later, first revert this revert on `main`: merging `develop` again brings nothing back. The pre-release tags from CI also stay.
 
