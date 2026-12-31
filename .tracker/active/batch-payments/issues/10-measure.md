@@ -1,6 +1,6 @@
 # 10: bake measure and the first memory proof
 
-Status: ready-for-agent
+Status: resolved
 
 Blocked by: 08, 09
 

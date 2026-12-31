@@ -73,7 +73,7 @@ insert into payment
         {start} + i * interval '86 seconds', {start} + i * interval '86 seconds'
     from generate_series(0, {PAYMENTS - 1}) i
     join card c on c.card_id = 'card_' || lpad((1 + i * 7 % 800)::text, 6, '0');
-insert into simulated_day values ('{day}', 1, {PAYMENTS});
+insert into simulated_day values ('{day}', 1, {PAYMENTS}, false);
 commit;
 """
 

@@ -243,6 +243,17 @@ def test_a_failed_stop_keeps_the_first_error_and_still_stops_the_other_leaves(
     assert "the run failed first" in capsys.readouterr().err
 
 
+def test_airflow_is_refused_for_a_run_without_2_batch(
+    chain: Chain, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(typer.Exit) as raised:
+        chain.run(*CORE, stage=Stage.site, orchestrator=Orchestrator.airflow)
+
+    assert raised.value.exit_code == 1
+    assert chain.commands == []
+    assert "--orchestrator airflow" in capsys.readouterr().err
+
+
 def test_a_failed_stop_fails_a_run_that_passed(chain: Chain) -> None:
     chain.failing = {"polaris down": typer.Exit(3)}
 
@@ -277,9 +288,10 @@ def test_the_batch_stage_lands_the_day_then_builds_it_on_a_trino_of_its_own(
         "trino up",
         "trino address",
         "dbt build-day",
+        "payments-service finish-day",
         "trino down",
     ]
-    simulate, land_oltp, land_ecb, up, _, build_day, _ = chain.commands
+    simulate, land_oltp, land_ecb, up, _, build_day, finish_day, _ = chain.commands
     loaded_at = options_of(land_oltp)["--loaded-at"]
     day = {"--logical-date": "2026-01-01"}
     assert options_of(simulate) == day | {"--seed": "42"}
@@ -291,6 +303,7 @@ def test_the_batch_stage_lands_the_day_then_builds_it_on_a_trino_of_its_own(
         "--loaded-at": loaded_at,
         "--trino-url": TRINO_URL,
     }
+    assert options_of(finish_day) == day
 
 
 @pytest.mark.parametrize(
@@ -342,7 +355,12 @@ def test_the_batch_stage_leaves_a_trino_that_was_running(chain: Chain) -> None:
     chain.principal = "sa-dbt"
     chain.run(*CORE, "trino", stage=Stage.batch)
 
-    assert chain.names() == [*BATCH_JOBS, "trino address", "dbt build-day"]
+    assert chain.names() == [
+        *BATCH_JOBS,
+        "trino address",
+        "dbt build-day",
+        "payments-service finish-day",
+    ]
 
 
 def test_a_trino_of_another_principal_is_refused_before_anything_runs(
@@ -358,7 +376,10 @@ def test_a_trino_of_another_principal_is_refused_before_anything_runs(
     assert "platform/trino down" in said
 
 
-@pytest.mark.parametrize("failing", ["trino up", "trino address", "dbt build-day"])
+@pytest.mark.parametrize(
+    "failing",
+    ["trino up", "trino address", "dbt build-day", "payments-service finish-day"],
+)
 @pytest.mark.parametrize("error", [typer.Exit(7), KeyboardInterrupt()], ids=type)
 def test_a_failure_or_ctrl_c_still_stops_the_trino_the_stage_started(
     chain: Chain, failing: str, error: BaseException
@@ -372,6 +393,21 @@ def test_a_failure_or_ctrl_c_still_stops_the_trino_the_stage_started(
     assert chain.stops == ["trino down"]
 
 
+@pytest.mark.parametrize("running", [(), ("trino",)])
+@pytest.mark.parametrize("error", [typer.Exit(7), KeyboardInterrupt()], ids=type)
+def test_a_day_whose_build_fails_is_not_finished(
+    chain: Chain, running: tuple[str, ...], error: BaseException
+) -> None:
+    chain.principal = "sa-dbt"
+    chain.failing = {"dbt build-day": error}
+
+    with pytest.raises(type(error)):
+        chain.run(*CORE, *running, stage=Stage.batch)
+
+    assert "dbt build-day" in chain.names()
+    assert "payments-service finish-day" not in chain.names()
+
+
 def test_a_failed_build_leaves_a_trino_that_was_running(chain: Chain) -> None:
     chain.principal = "sa-dbt"
     chain.failing = {"dbt build-day": typer.Exit(7)}
@@ -382,13 +418,14 @@ def test_a_failed_build_leaves_a_trino_that_was_running(chain: Chain) -> None:
     assert chain.stops == []
 
 
-def test_a_failed_landing_starts_no_trino(chain: Chain) -> None:
-    chain.failing = {"batch-ingest land-ecb": typer.Exit(7)}
+@pytest.mark.parametrize("failing", [1, 2])
+def test_a_failed_landing_starts_no_later_step(chain: Chain, failing: int) -> None:
+    chain.failing = {BATCH_JOBS[failing]: typer.Exit(7)}
 
     with pytest.raises(typer.Exit):
         chain.run(*CORE, stage=Stage.batch)
 
-    assert chain.names() == BATCH_JOBS
+    assert chain.names() == BATCH_JOBS[: failing + 1]
 
 
 def test_trino_stops_before_the_core_the_run_started(chain: Chain) -> None:

@@ -30,7 +30,7 @@ Built: the simulator and the ECB rates. Planned: the service's API, labelled fra
 | Coinbase public WebSocket (`market_trades`) | real, streaming             | no key, 8 unauthenticated messages per second per IP; Kraken WebSocket v2 as fallback |
 
 - Until Flink arrives in P2, Spark reads the OLTP tables over JDBC and writes `raw.oltp_*`. From P2 on, CDC through Flink writes them.
-- `bake -C data-platform/generation/payments-service simulate` writes one logical date of customers, cards, merchants and payments to the database `payments`. The first date can be any from 2026-01-01 on. After that it takes the next day or a day it has already simulated, and refuses any other.
+- `bake -C data-platform/generation/payments-service simulate` writes one logical date of customers, cards, merchants and payments to the database `payments`. The first date can be any from 2026-01-01 on. After that it takes the next day, once the last one is finished, or a day it has already simulated, and refuses any other. The leaf's `finish-day` sets that mark, `finished` in `simulated_day`.
 - Each logical date asks the ECB data API once. The answer is kept as received in the raw bucket, at `ecb/_logical_date=<date>/exr.csv`, and a rerun reads it from there. `ECB_SOURCE` names a CSV file or another series URL to use instead.
 - Synthetic multi-currency payments convert with the real ECB rates (see "FX conversion").
 - The market feed is an external feed: when Coinbase and Kraken are both unreachable, the run marks the source degraded and stays green. All streaming tests use the CDC stream, which the repo controls.
@@ -418,7 +418,8 @@ A stage is named `<number>-<short name>` (`2-batch`) everywhere: the command arg
     3. Its `land-ecb` lands the ECB rates.
     4. Spark has exited by now, so Trino starts as `sa-dbt`: the two together would not fit in memory.
     5. The dbt leaf's `build-day` runs `dbt build` on Trino, which builds and tests every model up to `mart.payment_daily`.
-    6. Trino stops, also when the build fails, unless it was already running before.
+    6. The payments service leaf's `finish-day` marks the day as finished, only when the build passed. Until then `simulate` refuses the next day: its changes would overwrite cards and merchants not yet copied, and building it first would leave the day out of the history tables for good.
+    7. Trino stops, also when the build fails, unless it was already running before.
 - A stage uses the Trino it finds only when that one runs as the stage's own principal, and refuses it otherwise. While `2-batch` or the export of `5-site` runs, `bake query trino` waits, so it cannot stop the Trino in use.
 - `5-site` runs the site leaf's `export`, then its `build`, each in the site leaf's pinned Node image (`data-platform/consumer/site/images.yaml`, named through `IMAGE_REGISTRY`) on the core's Compose network. The root passes the site leaf that network and the store's endpoint on it (`http://store:9000`). Before `export` the root starts Trino as `sa-trino`, and stops it afterwards, also when the export fails; one already running as `sa-trino` is left alone. `export` reads `mart.payment_daily` through Trino and writes it to `exp__payment_daily.parquet` in `bkt-<env>-pay-exp-site-<suffix>`, replacing the last export. `build` runs `astro build --base <base>`: the index page reads the export with DuckDB at build time and shows the last logical date, the payment count, the total in EUR and one row per date and merchant risk category; a missing export fails the build. Both use the store's `sa-site` keys. The base is the repo's Pages prefix plus `ENV`'s `site_folder`: `/data-platform-in-a-box/d/`, `/data-platform-in-a-box/n/`, or `/data-platform-in-a-box/` for `p`. The prefix is one value, `site_base_prefix` in the root `bakefile.py`, which the root passes to the site leaf as `SITE_BASE_PREFIX`; a custom domain later sets it to `/`. Locally the page builds under the same base, so the e2e test checks the links Pages serves. The root has `build` write the site to the gitignored `data-platform/consumer/site/build/<compose project>/` (`built_site_dir` in `scripts/bakefile/locations.py`), so two worktrees never overwrite each other's. DuckDB-WASM and Observable Plot on the page are planned.
 
@@ -457,7 +458,7 @@ Each stage's own services start, work and stop in turn inside the run. Stages 2 
 Everything a stage writes ends up as files in two Docker volumes:
 
 - `store-data`, the object store's volume: Iceberg data and metadata files, the ECB files and the site export. Reports, models and Terraform state join it later.
-- `postgres-data`, the Postgres volume: Polaris's catalog (which tables exist, their current snapshot), and the OLTP database `payments`, with the dates the simulator has done in its table `simulated_day`.
+- `postgres-data`, the Postgres volume: Polaris's catalog (which tables exist, their current snapshot), and the OLTP database `payments`, with the dates the simulator has done, and whether each is finished, in its table `simulated_day`.
 
 Locally `bake e2e` without a stage moves nothing: the volumes stay on disk between stages. To carry them to another job or machine, two root commands work the same locally and in CI, with `scripts/bakefile/handoff.py`:
 
@@ -507,7 +508,7 @@ The input is built. The DAG has the Airflow mapping below, but nothing schedules
 
 - Each run processes one logical date, landed in `raw` once: a rerun of the same logical date leaves the same rows.
 - The logical date is an input to the run, never read from the wall clock. The simulated date is the real date, because the ECB publishes only on real TARGET business days.
-- Dates run in order. The simulator refuses to skip one, so today a missed date is run by hand first. The daily `p` run (P0 PR 15) will catch up missed dates itself, one day at a time.
+- Dates run in order. The simulator refuses to skip one, or to start the next while the last is not finished, so today a missed or failed date is run by hand first. The daily `p` run (P0 PR 15) will catch up missed dates itself, one day at a time.
 - Airflow mapping: `batch_payments` uses `CronTriggerTimetable` at 00:00 UTC with `interval=timedelta(days=1)`, and passes the date of its `logical_date` to each step. Under `airflow dags test` that is the date given. A run triggered by hand without a date has no `logical_date`, so its first step fails: pass the day of data with `--logical-date`. In Airflow 3, `logical_date` always equals `data_interval_start`, and a bare `@daily` or cron string resolves to `CronTriggerTimetable` with a zero-width interval: the run at 00:00 on 14 December then has both set to 14 December, the run day, not the day of data. With a daily interval, that run's `data_interval_start` is 13 December. No scheduled run has proved this yet: the check is that a run triggered at 00:00 on 14 December processes logical date 13 December.
 
 ### State between runs
@@ -553,7 +554,7 @@ Any component can die (MinIO's community edition did), so each is swappable from
 
 | Job           | Runs                                                                                                             |
 | ------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `e2e`         | `tests/e2e/`: the chain for two dates, a stage that fails, the handoff between the stages, `state` and `measure` |
+| `e2e`         | `tests/e2e/`: the chain for two dates, by Airflow, a stage that fails, the stage handoffs, `state` and `measure` |
 | `four-days`   | `tests/acceptance/test_four_days.py`: four dates, with the state saved, deleted and restored after the second    |
 | `same-seed`   | `tests/acceptance/test_same_seed.py` (see "Determinism")                                                         |
 | `memory`      | `tests/acceptance/test_memory.py`: both stages under the memory budget                                           |

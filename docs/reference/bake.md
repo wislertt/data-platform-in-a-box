@@ -35,11 +35,13 @@ How this repo extends bake (the `bakefile` package: the `bake` CLI and the `bake
     | `bake handoff save --to DIR`, `bake handoff load --from DIR` | carry the volumes from one CI job to the next                                                       |
     | `bake console`                                               | print the object store console's URL and login                                                      |
 
+- When a step of `2-batch` fails for a date, `bake e2e` refuses the next date and names the one to run again.
+- A local platform from before `simulated_day` had the column `finished` needs its volumes removed once: `bake down --volumes`.
 - `bake e2e 2-batch --logical-date D --orchestrator airflow` runs that stage's steps as an Airflow DAG. The default is `bake`.
 - `bake query` and `bake measure` write to `--out`, whose folder must exist. `bake query` needs the core up. `bake state pull` refuses to run while the core is up.
 - Settings are environment variables:
     - `SIMULATOR_SEED`: the seed of the simulated rows, 42 by default.
-    - `ECB_SOURCE`: a CSV file to read the ECB rates from. Empty means the ECB data API.
+    - `ECB_SOURCE`: a CSV file or another series URL to read the ECB rates from. Empty means the ECB data API.
     - `STATE_BACKEND`: `local` (the default) or `github-release`. `STATE_DIR` is the folder of the local one.
     - `IMAGE_REGISTRY`: a registry to pull images from instead of the upstream ones.
     - `COMPOSE_PROJECT_NAME`: the Compose project, when the worktree's own name does not fit.

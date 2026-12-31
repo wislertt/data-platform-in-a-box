@@ -35,7 +35,7 @@ class BasePaymentsServiceBakebook(EnvBakebook[GcpLandingZoneEnv]):
     image_registry: str = ""
     compose_project_name: str = ""
 
-    def _go(self, script: str) -> None:
+    def _go(self, script: str, labels: tuple[str, ...] = ()) -> None:
         """Run a shell script in the pinned Go image, in the leaf, with Go's caches in `.cache/`."""
         CACHE.mkdir(exist_ok=True)
         image = load_images(PIN_FILE)[0].ref(self.image_registry)
@@ -49,7 +49,7 @@ class BasePaymentsServiceBakebook(EnvBakebook[GcpLandingZoneEnv]):
             "GOFLAGS": "-buildvcs=false",
         }
         self.ctx.run(
-            ["docker", "run", "--rm", "--init", *user]
+            ["docker", "run", "--rm", "--init", *user, *labels]
             + ["-v", f"{LEAF}:/src", "-w", "/src"]
             + [arg for name, value in env.items() for arg in ("-e", f"{name}={value}")]
             + [image, "sh", "-c", script]
@@ -75,13 +75,36 @@ class BasePaymentsServiceBakebook(EnvBakebook[GcpLandingZoneEnv]):
         seed: Annotated[int, typer.Option(help="The seed of the day's rows")],
     ) -> None:
         """Build the simulator and write one logical date into database `payments`; needs Postgres up."""
-        self._go(BUILD)
-        write_env(PIN_FILE, self.image_registry)
+        self._simulator("--logical-date", logical_date, "--seed", str(seed))
+
+    @command()
+    def finish_day(
+        self,
+        logical_date: Annotated[
+            str, typer.Option(help="The simulated date to finish, as YYYY-MM-DD")
+        ],
+    ) -> None:
+        """Mark a simulated date as finished, so `simulate` takes the next one; needs Postgres up.
+
+        It is the last step of a date's chain. It does not check `raw` or the tables dbt builds,
+        so it is no way round a failed date: run that date again instead.
+        """
+        self._simulator("finish-day", "--logical-date", logical_date)
+
+    def _simulator(self, *args: str) -> None:
+        """Build the simulator and run it on the project's network."""
         project = current_project(env_code(self.env), LEAF, self.compose_project_name)
+        # the labels `bake measure` finds the stack's containers by
+        labels = (
+            *("--label", f"com.docker.compose.project={project}"),
+            *("--label", "com.docker.compose.service=payments-build"),
+            *("--label", "com.docker.compose.oneoff=True"),
+        )
+        self._go(BUILD, labels)
+        write_env(PIN_FILE, self.image_registry)
         compose = Compose(project, COMPOSE_FILE, env_file(PIN_FILE))
         result = self.ctx.run(
-            compose.command("run", "--rm", "--no-deps", "-T", SERVICE)
-            + ["--logical-date", logical_date, "--seed", str(seed)],
+            compose.command("run", "--rm", "--no-deps", "-T", SERVICE) + list(args),
             # by environment, so the password is in no process's arguments
             env={**os.environ, "PAYMENTS_DSN": PAYMENTS_DSN},
             check=False,

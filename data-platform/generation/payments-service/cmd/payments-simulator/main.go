@@ -1,4 +1,5 @@
 // Command payments-simulator writes one logical date of the business into database `payments`, once.
+// With `finish-day` as its first argument it marks that date as finished instead, and checks nothing else.
 package main
 
 import (
@@ -20,10 +21,16 @@ func main() {
 }
 
 func run(ctx context.Context) error {
-	logicalDate := flag.String("logical-date", "", "the day to simulate, as YYYY-MM-DD (required)")
-	seed := flag.Int64("seed", 0, "the seed of the day's rows (required)")
+	args := os.Args[1:]
+	finishing := len(args) > 0 && args[0] == "finish-day"
+	if finishing {
+		args = args[1:]
+	}
+	logicalDate := flag.String("logical-date", "", "the day to simulate or finish, as YYYY-MM-DD (required)")
+	seed := flag.Int64("seed", 0, "the seed of the day's rows (required to simulate)")
 	count := flag.Int("payments", 1000, "how many payments the day has")
-	flag.Parse()
+	// exits on a bad flag
+	_ = flag.CommandLine.Parse(args)
 
 	date, err := time.Parse(time.DateOnly, *logicalDate)
 	if err != nil {
@@ -31,7 +38,7 @@ func run(ctx context.Context) error {
 	}
 	seedGiven := false
 	flag.Visit(func(f *flag.Flag) { seedGiven = seedGiven || f.Name == "seed" })
-	if !seedGiven {
+	if !finishing && !seedGiven {
 		return errors.New("--seed is required")
 	}
 
@@ -51,7 +58,24 @@ func run(ctx context.Context) error {
 	}
 	defer conn.Close(ctx)
 
-	written, err := writeDay(ctx, conn, date, *seed, *count)
+	if finishing {
+		changed, err := inTurn(ctx, conn, func(tx pgx.Tx) (bool, error) {
+			return finishDay(ctx, tx, date)
+		})
+		if err != nil {
+			return err
+		}
+		if !changed {
+			fmt.Printf("%s is already finished, nothing changed\n", *logicalDate)
+			return nil
+		}
+		fmt.Printf("finished %s\n", *logicalDate)
+		return nil
+	}
+
+	written, err := inTurn(ctx, conn, func(tx pgx.Tx) (bool, error) {
+		return writeDay(ctx, tx, date, *seed, *count)
+	})
 	if err != nil {
 		return err
 	}

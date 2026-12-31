@@ -8,10 +8,10 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-import yaml
 from bake import command, console
 from bakelib import EnvBakebook, EnvBakebooks, GcpLandingZoneEnv
 from platform_kit.compose import current_project, env_code
+from platform_kit.images import load_images
 
 LEAF = Path(__file__).parent
 PIN_FILE = LEAF / "images.yaml"
@@ -31,12 +31,6 @@ S3EndpointOption = Annotated[
 ]
 TrinoUrlOption = Annotated[str, typer.Option(help="Trino's URL on that network")]
 ExpBucketOption = Annotated[str, typer.Option(help="The exp bucket's full name")]
-
-
-def node_image(registry: str) -> str:
-    """The pinned Node image under `registry`; an empty registry gives the upstream ref."""
-    ref = yaml.safe_load(PIN_FILE.read_text())["images"]["node"]
-    return f"{registry}/{ref}" if registry else ref
 
 
 def store_keys(aws_config: Path, section: str = "default") -> dict[str, str]:
@@ -96,7 +90,7 @@ class BaseSiteBakebook(EnvBakebook[GcpLandingZoneEnv]):
         self.ctx.run(
             ["docker", "run", "--rm", "--init", *user, *network_args, *mounts]
             + ["-e", "HOME=/tmp", "-e", "npm_config_cache=/npm-cache", *names]
-            + [node_image(self.image_registry), "sh", "-c", shell],
+            + [load_images(PIN_FILE)[0].ref(self.image_registry), "sh", "-c", shell],
             env=env,
         )
 

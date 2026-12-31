@@ -39,5 +39,6 @@ create table payment (
 create table simulated_day (
     logical_date date primary key,
     seed bigint not null,
-    payment_count integer not null
+    payment_count integer not null,
+    finished boolean not null
 );

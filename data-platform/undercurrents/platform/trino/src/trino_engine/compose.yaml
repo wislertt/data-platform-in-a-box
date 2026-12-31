@@ -4,7 +4,7 @@ services:
         environment:
             # empty for `down` and `port`, which only need the file to parse
             TRINO_CREDENTIAL: ${TRINO_CREDENTIAL:-}
-            # a first guess, which ticket 10 measures; it beats the image's percentage of the limit
+            # measured: both stages fit the memory budget with it; it beats the image's percentage of the limit
             JAVA_TOOL_OPTIONS: -Xmx1G
         # `bake query trino` reads it, to leave another principal's Trino alone
         labels:

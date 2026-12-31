@@ -1,6 +1,6 @@
 # 17: ECB rates into raw
 
-Status: ready-for-agent
+Status: resolved
 
 Blocked by: 09
 

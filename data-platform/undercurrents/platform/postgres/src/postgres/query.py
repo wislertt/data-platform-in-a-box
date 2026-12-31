@@ -49,8 +49,7 @@ def _check_one_statement(postgres: PostgresCompose, statement: str) -> None:
     """Raise unless `psql` reads `statement` as one whole statement; nothing in it takes effect."""
     whole = uuid.uuid4().hex
     refused = 'each --sql takes one complete statement, with no ";" before its end'
-    # psql sends at each `;` that ends a statement, and the leading comma makes what it sends a syntax error
-    # \restrict keeps psql's own commands, such as \r and \!, out of the statement
+    # the leading comma makes what psql sends at each `;` a syntax error; \restrict blocks \r and \!
     script = (
         f"\\restrict {whole}\n,\n{statement}\n"
         f"\\unrestrict {whole}\n\\echo {whole}\n\\r\n"

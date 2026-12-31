@@ -26,9 +26,9 @@ Risk: medium: long runs, fixes spread over leaves
 **Acceptance:**
 
 - [ ] `gh pr checks <PR>` shows every check in D9 green, `long-run` included.
-- [ ] D1 to D8 pass in that CI run, each linked under Comments.
+- [x] D1 to D8 pass in that CI run, each linked under Comments.
 - [x] `git diff <commit of ticket 01> -- tests/acceptance` is empty, or each change has its reviewer's reason under Comments.
-- [ ] No limit in D7 is still marked "guess" in the spec.
+- [x] No limit in D7 is still marked "guess" in the spec.
 - [x] Locally, each acceptance file outside `long/` was run once through `heavy-run`, one at a time. A file over 10 minutes is left to CI, and its time is written down.
       CI stands in for this box, since Docker work goes to CI on this loaded Mac: [run 52875653961](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52875653961).
 
@@ -54,3 +54,12 @@ Risk: medium: long runs, fixes spread over leaves
     - Ticket 20 deleted the three site leftovers in `542ad7a`, merged here.
 - Reviewed by a legate reviewer (Claude Opus 5.6), 2026-12-31: `226fd3f..5f43762` without ticket 08's files. Verdict: land on `autopilot` once the evidence text is corrected, CI run 52875653961 is green and its artifacts hold no volume archive; ticket stays open for D7, D9, the local runs and the deploy times.
 - 2026-12-31, main chat: [run 52875653961](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52875653961) passed in full on the tree of `5f43762`: [four-days](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52875653961/job/163691671169) in 17 minutes, [same-seed](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52875653961/job/163691671252) in 14, [memory](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52875653961/job/163691671314) in 5, [repo-checks](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52875653961/job/163691670974) in under 1, [e2e](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52875653961/job/163691671027) in 25 and [chain](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52875653961/job/163691671112) in 4. So D1 to D6 and D8 pass. Its `diagnostics-e2e` and `diagnostics-four-days` hold container logs and `bake measure` reports only: no volume archive and no throwaway login. `git diff 937c0b7 -- tests/acceptance` is empty. The code lands on `autopilot` with this. D7, D9 on a pull request and the deploy times stay open.
+- 2026-12-31, ticket 21, the fixes after the review of the whole milestone, at `8cf42b0`. A new date is refused until the last one is finished: `finish-day` runs right after `build-day`. The changes in `tests/acceptance/constants.py` and their reasons:
+    - `ARCHIVE_LIMIT_BYTES` goes from 300,000,000 to 90,000,000: day 30 measured 57,196,673 bytes in [run 52875707166](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52875707166).
+    - `STAGE_SERVICES["5-site"]` also requires `site`, since its containers carry that label and the check could pass without them.
+    - The comment of D7 no longer says "guesses".
+    - Reviewed by a legate reviewer (Claude Opus 5.6), 2026-12-31: `8cf42b0`. Verdict: approved, provided the leaf tests and real chain pass. In `tests/acceptance/constants.py` I approve each change: `site` in `STAGE_SERVICES["5-site"]`, `ARCHIVE_LIMIT_BYTES` at 90,000,000, and the shortened D7 comment.
+- 2026-12-31, main chat: the leaf tests and the real chain passed on `8cf42b0`, and [run 52886341603](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52886341603) passed in full on the tree of `hand-off` at `a512ecb`, which holds it. Later commits change only tracker documents.
+    - D1, D2, D4 and D5: [four-days](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52886341603/job/163727361101). D3: [same-seed](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52886341603/job/163727360922). D6: [memory](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52886341603/job/163727361001). D8: [repo-checks](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52886341603/job/163727360914).
+    - D7: [run 52875707166](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52875707166), before `finish-day` existed; `long-run` on the pull request repeats it on the final tree.
+    - The box about D9 stays open in the files, since a commit that ticks it would restart the checks it is about. Its proof is [the pull request's checks](https://github.com/wislertt/data-platform-in-a-box/pull/15/checks).

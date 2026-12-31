@@ -24,6 +24,7 @@ STEPS = [
     ("batch-ingest", ["land-ecb", "--logical-date", "{logical_date}"]),
     ("trino", ["up", "--principal", "sa-dbt"]),
     ("dbt", ["build-day", "--trino-url", "{trino_url}"]),
+    ("payments-service", ["finish-day", "--logical-date", "{logical_date}"]),
     ("trino", ["down"]),
 ]
 TASKS = [
@@ -32,6 +33,7 @@ TASKS = [
     "batch-ingest-land-ecb",
     "trino-up",
     "dbt-build-day",
+    "payments-service-finish-day",
     "trino-down",
 ]
 URL = "http://127.0.0.1:55012"
@@ -206,6 +208,7 @@ def test_a_run_calls_each_leaf_for_the_date_passed_in(
         "trino up --principal sa-dbt",
         "trino address",
         f"dbt build-day --trino-url {URL}",
+        "payments-service finish-day --logical-date 2026-01-01",
         "trino down",
     ]
     # nor Airflow's own settings
@@ -221,18 +224,22 @@ def test_a_run_calls_each_leaf_for_the_date_passed_in(
             assert b"made-up-local-secret" not in file.read_bytes(), file
     # a second run of the same date starts over
     assert leaves.dags_test().returncode == 0
-    assert len(leaves.calls()) == 14
+    assert len(leaves.calls()) == 16
 
 
-THROUGH_UP = ["simulate", "land-oltp", "land-ecb", "up", "address", "build-day", "down"]
+THROUGH_BUILD = ["simulate", "land-oltp", "land-ecb", "up", "address", "build-day"]
+THROUGH_FINISH = [*THROUGH_BUILD, "finish-day", "down"]
 
 
 @pytest.mark.parametrize(
     ("failing", "ran"),
     [
         ("land-oltp", ["simulate", "land-oltp"]),
-        ("build-day", THROUGH_UP),
-        ("down", THROUGH_UP),
+        ("land-ecb", ["simulate", "land-oltp", "land-ecb"]),
+        # `down` still runs, `finish-day` does not
+        ("build-day", [*THROUGH_BUILD, "down"]),
+        ("finish-day", THROUGH_FINISH),
+        ("down", THROUGH_FINISH),
     ],
 )
 def test_a_failing_step_fails_the_command_with_its_own_error(

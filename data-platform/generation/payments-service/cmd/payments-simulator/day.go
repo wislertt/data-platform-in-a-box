@@ -15,8 +15,8 @@ import (
 //go:embed schema.sql
 var schema string
 
-// writeDay writes `date` in one transaction, and reports false when that day was already written.
-func writeDay(ctx context.Context, conn *pgx.Conn, date time.Time, seed int64, count int) (bool, error) {
+// inTurn runs `work` in one transaction on the tables of schema.sql, one run at a time.
+func inTurn(ctx context.Context, conn *pgx.Conn, work func(pgx.Tx) (bool, error)) (bool, error) {
 	// read committed, so that a run that waited for the lock sees what the run before it wrote
 	tx, err := conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
@@ -32,6 +32,32 @@ func writeDay(ctx context.Context, conn *pgx.Conn, date time.Time, seed int64, c
 	if _, err := tx.Exec(ctx, schema); err != nil {
 		return false, fmt.Errorf("apply schema.sql: %w", err)
 	}
+	changed, err := work(tx)
+	if !changed || err != nil {
+		return false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// finishDay marks `date` as finished, and reports false when it already was.
+func finishDay(ctx context.Context, tx pgx.Tx, date time.Time) (bool, error) {
+	var finished bool
+	err := tx.QueryRow(ctx, "select finished from simulated_day where logical_date = $1", date).Scan(&finished)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, fmt.Errorf("%s is not simulated, so it cannot be finished", date.Format(time.DateOnly))
+	}
+	if err != nil || finished {
+		return false, err
+	}
+	_, err = tx.Exec(ctx, "update simulated_day set finished = true where logical_date = $1", date)
+	return err == nil, err
+}
+
+// writeDay writes `date`, and reports false when that day was already written.
+func writeDay(ctx context.Context, tx pgx.Tx, date time.Time, seed int64, count int) (bool, error) {
 	if done, err := checkOrder(ctx, tx, date, seed); done || err != nil {
 		return false, err
 	}
@@ -44,18 +70,15 @@ func writeDay(ctx context.Context, conn *pgx.Conn, date time.Time, seed int64, c
 		return false, err
 	}
 	rows := inserts(day)
-	rows.Queue("insert into simulated_day (logical_date, seed, payment_count) values ($1, $2, $3)",
+	rows.Queue("insert into simulated_day (logical_date, seed, payment_count, finished) values ($1, $2, $3, false)",
 		date, seed, len(day.Payments))
 	if err := tx.SendBatch(ctx, rows).Close(); err != nil {
 		return false, fmt.Errorf("write %s: %w", date.Format(time.DateOnly), err)
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return false, err
-	}
 	return true, nil
 }
 
-// checkOrder reports whether `date` is already written with `seed`, and refuses a date out of order.
+// checkOrder reports whether `date` is already written with `seed`, and refuses a date out of order or after a day not finished.
 func checkOrder(ctx context.Context, tx pgx.Tx, date time.Time, seed int64) (bool, error) {
 	var written int64
 	err := tx.QueryRow(ctx, "select seed from simulated_day where logical_date = $1", date).Scan(&written)
@@ -69,14 +92,23 @@ func checkOrder(ctx context.Context, tx pgx.Tx, date time.Time, seed int64) (boo
 		return false, err
 	}
 
-	// nil when no day is written yet
-	var last *time.Time
-	if err := tx.QueryRow(ctx, "select max(logical_date) from simulated_day").Scan(&last); err != nil {
+	var last time.Time
+	var finished bool
+	err = tx.QueryRow(ctx, "select logical_date, finished from simulated_day"+
+		" order by logical_date desc limit 1").Scan(&last, &finished)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
 		return false, err
 	}
-	if last != nil && !date.Equal(last.AddDate(0, 0, 1)) {
+	if !finished {
+		day := last.Format(time.DateOnly)
+		return false, fmt.Errorf("%s is simulated but not finished: rerun %s first", day, day)
+	}
+	if next := last.AddDate(0, 0, 1); !date.Equal(next) {
 		return false, fmt.Errorf("the next logical date to simulate is %s, not %s",
-			last.AddDate(0, 0, 1).Format(time.DateOnly), date.Format(time.DateOnly))
+			next.Format(time.DateOnly), date.Format(time.DateOnly))
 	}
 	return false, nil
 }

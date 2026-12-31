@@ -42,5 +42,6 @@ CREATE TABLE IF NOT EXISTS payment (
 CREATE TABLE IF NOT EXISTS simulated_day (
     logical_date date PRIMARY KEY,
     seed bigint NOT NULL,
-    payment_count integer NOT NULL
+    payment_count integer NOT NULL,
+    finished boolean NOT NULL
 );

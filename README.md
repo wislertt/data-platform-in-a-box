@@ -30,7 +30,7 @@ bake down --volumes
 ```
 
 - `bake e2e 2-batch --logical-date 2026-01-04 --orchestrator airflow` runs the batch stage as an Airflow DAG instead.
-- Dates run in order: the simulator refuses to skip one.
+- Dates run in order: the simulator refuses to skip one, or to start one before the last is finished.
 - `bake query` needs the core that `bake up` starts.
 - `bake state push` stops the core and saves its data. `bake state pull` puts the newest snapshot back while the core is stopped.
 - `bake down --volumes` deletes the data. The snapshots stay in `.state/`.

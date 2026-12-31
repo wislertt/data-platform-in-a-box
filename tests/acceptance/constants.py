@@ -43,13 +43,13 @@ MEMORY_LIMIT_BYTES = 7_000_000_000
 # each stage in run order, with the services its samples must show
 STAGE_SERVICES = {
     "2-batch": {"store", "postgres", "polaris", "spark", "trino"},
-    "5-site": {"store", "postgres", "polaris", "trino"},
+    "5-site": {"store", "postgres", "polaris", "trino", "site"},
 }
 MEMORY_DATE = DATES[0]
 
-# D7: the three limits are guesses until ticket 21 measures them
+# D7
 THIRTY_DATES = tuple(f"2026-01-{day:02d}" for day in range(1, 31))
-ARCHIVE_LIMIT_BYTES = 300_000_000
+ARCHIVE_LIMIT_BYTES = 90_000_000
 DAY_LIMIT_SECONDS = 300
 GROWTH_LIMIT = 1.5
 

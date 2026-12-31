@@ -32,14 +32,14 @@ insert into payment values
     ('pay_usd', 'card_000001', 'mer_000001', 9999999999.99, 'USD', 'approved', null, '2026-01-01 23:59:59.999999+00', '2026-01-01 23:59:59.999999+00'),
     ('pay_jpy', 'card_000002', 'mer_000001', 1500, 'JPY', 'approved', null, '2026-01-01 08:00:00+07', '2026-01-01 08:00:00+07'),
     ('pay_next', 'card_000001', 'mer_000001', 5.00, 'EUR', 'approved', null, '2026-01-02 00:00:00+00', '2026-01-02 00:00:00+00');
-insert into simulated_day values ('{D1}', 42, 4);
+insert into simulated_day values ('{D1}', 42, 4, false);
 """
 # 'pay_jpy' was made at 01:00 UTC on D1
 DAY_ONE_IDS = {"pay_first", "pay_eur", "pay_usd", "pay_jpy"}
 DAY_TWO = f"""
 update card set status = 'blocked', updated_at = '{D2} 00:00:00+00' where card_id = 'card_000002';
 update merchant set risk_category = 'high', updated_at = '{D2} 00:00:00+00';
-insert into simulated_day values ('{D2}', 42, 1);
+insert into simulated_day values ('{D2}', 42, 1, false);
 """
 
 
@@ -156,7 +156,7 @@ def killed(core: Core, rerun: Run, tmp_path_factory: pytest.TempPathFactory) -> 
 @pytest.fixture(scope="module")
 def too_late(core: Core, killed: Killed) -> tuple[Run, Run]:
     """The killed date again once a third date is simulated, then before it was."""
-    core.psql(f"insert into simulated_day values ('{D3}', 42, 0);")
+    core.psql(f"insert into simulated_day values ('{D3}', 42, 0, false);")
     refused = run(core, D2, FIRST_LOADED_AT)
     core.psql(f"delete from simulated_day where logical_date = '{D3}';")
     return refused, run(core, D2, LATER_LOADED_AT)
@@ -333,7 +333,7 @@ def overtaken(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> Run:
     """A job for the third date, held before the merchants while the fourth is simulated."""
-    core.psql(f"insert into simulated_day values ('{D3}', 42, 0);")
+    core.psql(f"insert into simulated_day values ('{D3}', 42, 0, false);")
     log = Path(tmp_path_factory.mktemp("overtaken")) / "log"
     holder = core.hold_table("merchant")
     try:
@@ -342,7 +342,7 @@ def overtaken(
             job = core.start_land_oltp(D3, FIRST_LOADED_AT, out)
             try:
                 wait_until(lambda: bool(on(D3, core.rows("oltp_cards"))), job)
-                core.psql(f"insert into simulated_day values ('{D4}', 42, 0);")
+                core.psql(f"insert into simulated_day values ('{D4}', 42, 0, false);")
                 core.release_table(holder)
                 code = job.wait(timeout=600)
             finally:

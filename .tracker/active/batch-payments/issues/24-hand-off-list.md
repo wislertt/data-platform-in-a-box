@@ -1,6 +1,6 @@
 # 24: Hand-off list for the owner
 
-Status: ready-for-agent
+Status: resolved
 
 Blocked by: 12, 22, 23 (resolved or wontfix)
 
@@ -31,9 +31,14 @@ It also says what was not proven, whether Airflow was dropped, and the measured 
 
 **Acceptance:**
 
-- [ ] Every command was checked with its `--help` or a dry run. None of the owner's steps was carried out.
-- [ ] Every "Owner decides" item and every parked question appears: compared by the second agent against the spec and all Comments.
-- [ ] Every link and path in it opens.
-- [ ] No secret's value is in it.
+- [x] Every command was checked with its `--help` or a dry run. None of the owner's steps was carried out.
+- [x] Every "Owner decides" item and every parked question appears: compared by the second agent against the spec and all Comments.
+- [x] Every link and path in it opens.
+- [x] No secret's value is in it.
 
 ## Comments
+
+- 2026-12-31, builder: wrote `hand-off.md`, on the tree of `eef1f6e` and as if ticket 23 had landed. `bake` and `gh` commands were checked with `--help` or a dry run; no owner step was carried out. Not run: the page's commands that write to GitHub or start Docker. The release title was tested with `@semantic-release/commit-analyzer` on this repo's `.releaserc.mjs`: only a title with `[MINOR]` and no `/` gives a minor release. The growth of `card_blocked` was run with the simulator's own code for 365 days, seed 42. The lines marked `TODO(24)` wait for CI results. The box about the second agent is open. The text for ADR 0004 differs from the spec's: the test that reruns each stage alone on its saved input does not exist yet.
+- 2026-12-31: Reviewed by a legate reviewer (Claude Opus 5.6), 2026-12-31: `cb31ea8`. Verdict: fix first. It read the page with no other context, and found every "Owner decides" item and every open parked question it met in the Comments. All eleven findings, wording and commands only, are fixed by the main chat as it proposed; the fixed text was not read again.
+- 2026-12-31, main chat: "Every documented command, run once" left the list of what was not proven: ticket 22's script passed in [run 52878580342](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52878580342).
+- 2026-12-31, main chat: the lines marked `TODO(24)` are filled from the CI results.

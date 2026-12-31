@@ -1,4 +1,4 @@
-"""The leaf's `simulate` against the Postgres leaf; needs Docker."""
+"""The leaf's `simulate` and `finish-day` against the Postgres leaf; needs Docker."""
 
 import csv
 import json
@@ -64,6 +64,13 @@ def simulate_args(day: str, seed: int = SEED) -> tuple[str, ...]:
 
 def simulate(project: str, day: str, seed: int = SEED) -> tuple[int, str]:
     result = bake(LEAF, *simulate_args(day, seed), project=project)
+    output = result.stdout + result.stderr
+    assert PASSWORD not in output
+    return result.returncode, output
+
+
+def finish_day(project: str, day: str) -> tuple[int, str]:
+    result = bake(LEAF, "finish-day", "--logical-date", day, project=project)
     output = result.stdout + result.stderr
     assert PASSWORD not in output
     return result.returncode, output
@@ -154,16 +161,25 @@ def kill_simulator(project: str) -> None:
 
 
 def next_day(project: str) -> date:
+    """The day to simulate next, once the last one is finished."""
     [last] = psql(project, "select max(logical_date) from simulated_day;")
+    code, output = finish_day(project, last)
+    assert code == 0, output
     return date.fromisoformat(last) + timedelta(days=1)
 
 
 @dataclass(frozen=True)
 class Platform:
-    """A Postgres of the module's own, after two days were simulated on an empty volume."""
+    """A Postgres of the module's own, after two days were simulated and finished on an empty volume."""
 
     project: str
-    after_two_days: dict[str, list[str]]
+    finished_while_empty: tuple[int, str]
+    # every table as each day left it, before that day was finished
+    after_day: dict[str, dict[str, list[str]]]
+
+    @property
+    def after_two_days(self) -> dict[str, list[str]]:
+        return self.after_day[DAYS[-1]]
 
 
 @pytest.fixture(scope="module")
@@ -178,10 +194,15 @@ def platform() -> Iterator[Platform]:
     try:
         up = bake(POSTGRES_LEAF, "up", project=project)
         assert up.returncode == 0, up.stdout + up.stderr
+        finished_while_empty = finish_day(project, DAYS[0])
+        after_day = {}
         for day in DAYS:
             code, output = simulate(project, day)
             assert code == 0, output
-        yield Platform(project, rows(project))
+            after_day[day] = rows(project)
+            code, output = finish_day(project, day)
+            assert code == 0, output
+        yield Platform(project, finished_while_empty, after_day)
     finally:
         down = bake(POSTGRES_LEAF, "down", "--volumes", project=project)
         assert down.returncode == 0, down.stdout + down.stderr
@@ -208,16 +229,14 @@ def test_one_transaction_writes_a_day_and_its_simulated_day(
 ) -> None:
     [marker] = [
         xmin
-        for xmin, row in parsed(platform.after_two_days["simulated_day"])
+        for xmin, row in parsed(platform.after_day[day]["simulated_day"])
         if row["logical_date"] == day
     ]
     xmins = {marker}
     for table, key in KEYS.items():
-        stored = parsed(platform.after_two_days[table])
+        stored = parsed(platform.after_day[day][table])
         by_id = {row[key]: xmin for xmin, row in stored}
-        # a row a later day changed has that day's transaction
-        later = {i for d in DAYS[DAYS.index(day) + 1 :] for i in golden(table, d)}
-        xmins |= {by_id[i] for i in golden(table, day).keys() - later}
+        xmins |= {by_id[i] for i in golden(table, day)}
 
     assert len(xmins) == 1, xmins
 
@@ -248,14 +267,74 @@ def test_a_rerun_with_another_seed_exits_1_and_changes_nothing(
 def test_skipping_a_day_exits_1_and_names_the_expected_date(
     platform: Platform,
 ) -> None:
-    before = rows(platform.project)
     expected = next_day(platform.project)
+    before = rows(platform.project)
 
     code, output = simulate(platform.project, str(expected + timedelta(days=1)))
 
     assert code == 1, output
     assert f"the next logical date to simulate is {expected}" in output
     assert rows(platform.project) == before
+
+
+def test_a_day_not_finished_is_rerun_before_the_next_one(platform: Platform) -> None:
+    project = platform.project
+    day = next_day(project)
+    following = day + timedelta(days=1)
+    code, output = simulate(project, str(day))
+    assert code == 0, output
+    before = rows(project)
+
+    code, output = simulate(project, str(following))
+
+    assert code == 1, output
+    assert f"{day} is simulated but not finished: rerun {day} first" in output
+    assert rows(project) == before
+
+    code, output = simulate(project, str(day))
+
+    assert code == 0, output
+    assert rows(project) == before
+
+    code, output = finish_day(project, str(day))
+    assert code == 0, output
+    code, output = simulate(project, str(following))
+
+    assert code == 0, output
+
+
+def test_finishing_a_finished_day_again_exits_0_and_changes_no_row(
+    platform: Platform,
+) -> None:
+    before = rows(platform.project)
+
+    code, output = finish_day(platform.project, DAYS[0])
+
+    assert code == 0, output
+    assert rows(platform.project) == before
+
+
+def test_finishing_a_day_not_simulated_exits_1_and_changes_nothing(
+    platform: Platform,
+) -> None:
+    day = next_day(platform.project)
+    before = rows(platform.project)
+
+    code, output = finish_day(platform.project, str(day))
+
+    assert code == 1, output
+    assert f"{day} is not simulated" in output
+    assert "Traceback" not in output
+    assert rows(platform.project) == before
+
+
+def test_finishing_a_day_on_an_empty_database_says_it_is_not_simulated(
+    platform: Platform,
+) -> None:
+    code, output = platform.finished_while_empty
+
+    assert code == 1, output
+    assert f"{DAYS[0]} is not simulated" in output
 
 
 def test_a_run_that_fails_half_way_leaves_no_row_of_that_day(
@@ -401,7 +480,8 @@ def test_the_columns_are_the_specs(platform: Platform) -> None:
         "payment": "payment_id text, card_id text, merchant_id text, amount numeric(12,2),"
         " currency text, status text, decline_reason text null,"
         " created_at timestamptz(6), updated_at timestamptz(6)",
-        "simulated_day": "logical_date date, seed bigint, payment_count integer",
+        "simulated_day": "logical_date date, seed bigint, payment_count integer,"
+        " finished boolean",
     }
 
     assert columns == [

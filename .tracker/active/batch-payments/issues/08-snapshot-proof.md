@@ -1,6 +1,6 @@
 # 08: Proof: two days of dbt history on Polaris
 
-Status: ready-for-agent
+Status: resolved
 
 Blocked by: 07
 

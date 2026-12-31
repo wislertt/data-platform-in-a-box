@@ -143,6 +143,8 @@ def stage_leaf_commands(
             yield (BATCH_INGEST_LEAF, "land-ecb", *run_inputs, *source)
             yield (TRINO_LEAF, "up", "--principal", BATCH_PRINCIPAL)
             yield (DBT_LEAF, "build-day", *run_inputs, "--trino-url", TRINO_URL)
+            # before `down`, which also runs after a failed build
+            yield (PAYMENTS_SERVICE_LEAF, "finish-day", *logical_date)
             yield (TRINO_LEAF, "down")
         case Stage.site:
             export_location = [
@@ -168,7 +170,7 @@ class ChainSettings(Bakebook):
     """The root's `bake e2e`, and the settings its stages' jobs take."""
 
     simulator_seed: int = 42
-    # a file of rates; empty means the ECB data API
+    # a CSV file of rates or another series URL; empty means the ECB data API
     ecb_source: str = ""
 
     if TYPE_CHECKING:
@@ -213,7 +215,13 @@ class ChainSettings(Bakebook):
             raise typer.Exit(1) from error
         project = self._project()
         by_airflow = orchestrator is Orchestrator.airflow
-        if by_airflow and Stage.batch in stages_to_run(stage):
+        if by_airflow:
+            if Stage.batch not in stages_to_run(stage):
+                console.error(
+                    f"--orchestrator airflow runs only {Stage.batch.value}, not {Stage.site.value}",
+                    markup=False,
+                )
+                raise typer.Exit(1)
             self._refuse_a_login_in_the_source()
         with self._core_up(project):
             for current in stages_to_run(stage):
@@ -232,7 +240,7 @@ class ChainSettings(Bakebook):
                         self._batch_by_airflow(project, day, list(commands))
                     case Stage.batch:
                         # `_trino_up` is the list's `up` and `down`, and skips both for a running Trino
-                        *jobs, _, build, _ = commands
+                        *jobs, _, build, finish, _ = commands
                         with self._trino_reserved(project, BATCH_PRINCIPAL):
                             for leaf, *args in jobs:
                                 self._run_leaf(leaf, *args)
@@ -242,6 +250,7 @@ class ChainSettings(Bakebook):
                                 self._run_leaf(
                                     leaf, *(url if a == TRINO_URL else a for a in args)
                                 )
+                                self._run_leaf(*finish)
                     case Stage.site:
                         export, build = commands
                         with (
