@@ -35,3 +35,4 @@ Risk: medium: replaces the live page
 - 2026-12-30, from ticket 18's review: `build` still reads with the root key, so switch it to the profile `sa-site`.
 - 2026-12-30, from ticket 18's review: stop Trino even when `export` fails.
 - 2026-12-30, from ticket 18's review: `test_payments_chain.py` must change, since its fixture runs `bake e2e`, which will then create and export the mart itself.
+- 2026-12-30, from ticket 10: `bake measure` counts only containers with Compose labels. Give the `docker run` of the site's Node jobs `--label com.docker.compose.project=<project>`, `--label com.docker.compose.service=site` and `--label com.docker.compose.oneoff=True`.
