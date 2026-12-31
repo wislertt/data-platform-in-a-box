@@ -23,7 +23,7 @@ ENTRY_WORKFLOWS = {
     "semantic-pull-request.yml",
     "security.yml",
     "pr-unlock.yml",
-    # its pull_request paths decide when the 30 days run
+    # its weekly schedule starts the long run
     "long-run.yml",
 }
 ZERV = "wislertt/zerv/.github/workflows/"
@@ -162,23 +162,38 @@ def test_ci_runs_each_leafs_chain_tests_which_no_leaf_test_command_runs() -> Non
     assert tests["run"].splitlines()[-1].startswith("uv run --frozen pytest ")
 
 
-def test_the_30_days_run_on_a_pr_that_changes_them_and_by_hand() -> None:
+def test_the_long_run_starts_weekly_and_by_hand_never_on_a_pr_or_a_push() -> None:
     workflow = load(WORKFLOWS / "long-run.yml")
     job = only_job("long-run.yml")
 
-    assert workflow["on"] == {
-        "pull_request": {
-            "paths": ["tests/acceptance/long/**", ".github/workflows/long-run.yml"]
-        },
-        "workflow_dispatch": None,
+    assert set(workflow["on"]) == {"schedule", "workflow_dispatch"}
+    [schedule] = workflow["on"]["schedule"]
+    *_, day_of_month, month, day_of_week = schedule["cron"].split()
+    assert (day_of_month, month) == ("*", "*")
+    assert day_of_week.isdigit()
+    assert workflow["concurrency"] == {
+        # the weekly run never cancels one started by hand
+        "group": "long-run-${{ github.event_name }}-${{ github.ref }}",
+        "cancel-in-progress": True,
     }
-    assert workflow["concurrency"]["cancel-in-progress"] is True
     assert job["name"] == "long-run"
     assert job["timeout-minutes"] == 240
     assert step_named(job, "tests")["run"].startswith("pytest tests/acceptance/long ")
     upload = step_named(job, "upload-days")
     assert upload["with"]["path"] == "tests/acceptance/long/build/days.jsonl"
     assert upload["if"] == "${{ !cancelled() }}"
+
+
+def test_the_long_run_takes_10_days_on_schedule_and_30_by_hand() -> None:
+    workflow = load(WORKFLOWS / "long-run.yml")
+
+    days = workflow["on"]["workflow_dispatch"]["inputs"]["days"]
+    assert (days["type"], days["default"]) == ("number", 30)
+    # `inputs.days || 10` would turn a manual 0 into 10 days instead of refusing it
+    assert (
+        only_job("long-run.yml")["env"]["LONG_RUN_DAYS"]
+        == "${{ github.event_name == 'schedule' && 10 || inputs.days }}"
+    )
 
 
 @pytest.mark.parametrize("name", TEST_WORKFLOWS)
@@ -392,7 +407,7 @@ def test_a_manual_ci_run_passes_an_empty_label_list_to_both_label_checks() -> No
 
 
 @pytest.mark.parametrize("env", ENVS)
-def test_ci_deploys_an_env_only_with_its_label_and_only_after_e2e_passes(
+def test_ci_deploys_an_env_only_with_its_label_and_without_waiting_for_e2e(
     env: str,
 ) -> None:
     job = load(WORKFLOWS / "ci.yml")["jobs"][f"deploy-{env}"]
@@ -400,13 +415,13 @@ def test_ci_deploys_an_env_only_with_its_label_and_only_after_e2e_passes(
 
     assert job["uses"] == "$/.github/workflows/deploy-env.yml"
     assert job["with"]["env"] == env
-    assert {"e2e", "check-deploy-env-labels"} <= needs_of(job)
+    assert needs_of(job) == {"check-deploy-env-labels", "logical-date"}
     assert "needs.check-deploy-env-labels.outputs.labels" in condition
     assert f"['deploy-{env}']" in condition
     for other in set(ENVS) - {env}:
         assert f"'deploy-{other}'" not in condition
     assert "github.event.pull_request.labels" not in condition
-    # a status function in `if` would run the deploy after a failed or skipped e2e
+    # a status function in `if` would run the deploy after a failed `logical-date`
     for status in ("always()", "failure()", "cancelled()"):
         assert status not in condition
 
@@ -421,6 +436,11 @@ def test_a_pr_deploy_owns_the_lock_as_its_pr_and_never_releases_it(env: str) -> 
         == "refs/pull/${{ github.event.pull_request.number }}/merge"
     )
     assert job["with"].get("release_lock", False) is False
+
+
+def test_cd_runs_e2e_on_main_and_the_deploy_does_not_wait_for_it() -> None:
+    assert "e2e.yml" in called(WORKFLOWS, "cd.yml")
+    assert "e2e" not in needs_of(cd_deploy())
 
 
 def cd_deploy() -> dict[str, Any]:

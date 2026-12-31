@@ -14,14 +14,14 @@ editable.labels = "    - name: \"deploy-d\"\n      color: \"0E8A16\"\n      desc
 
 [managed-content.".github/workflows/cd.yml"]
 template = "bakelib.spaces.github_actions:cd.yml"
-hash = "sha256:3fce1f1d5ede69901af709a6d544e43fa040833073ef510ee2be9e4a8fc981a1"
+hash = "sha256:4eba5e8a1f7e148424f065a881af1a3d068057d460e4fc6edb50e30f4d8609a0"
 editable.pin_create_version_prefix_tags_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
 editable.pin_semantic_release_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
 editable.pin_zerv_versioning_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
 
 [managed-content.".github/workflows/ci.yml"]
 template = "bakelib.spaces.github_actions:ci.yml"
-hash = "sha256:5b7ef5a0624d5f94baebc81a526598228888c8012c325a6eeb4935300b6d6e89"
+hash = "sha256:fdeaeb1248a25b3b3b41bddb8101292439505b0a8872fd28d562fc3874a37316"
 editable.pin_check_deploy_env_labels_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
 editable.pin_check_pre_release_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
 editable.pin_tag_pre_release_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"

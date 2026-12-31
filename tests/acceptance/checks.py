@@ -4,12 +4,20 @@ import csv
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from decimal import Decimal
 from html.parser import HTMLParser
 from statistics import mean
 from typing import Any
+
+from tests.acceptance.constants import (
+    ARCHIVE_BASE_BYTES,
+    ARCHIVE_BYTES_PER_DAY,
+    GROWTH_FROM_DAYS,
+    LONG_RUN_DAYS,
+)
 
 Rows = Sequence[Sequence[object]]
 
@@ -162,29 +170,65 @@ class DayRun:
     archive_bytes: int
 
 
-def long_run_breaches(
-    days: Sequence[DayRun],
+def long_run_dates(days: int) -> tuple[str, ...]:
+    """The logical dates of a long run of `days` days."""
+    if not 1 <= days <= LONG_RUN_DAYS:
+        raise ValueError(f"a long run takes 1 to {LONG_RUN_DAYS} days, not {days}")
+    first = date(2026, 1, 1)
+    return tuple((first + timedelta(n)).isoformat() for n in range(days))
+
+
+def archive_limit_bytes(days: int) -> int:
+    """The largest state archive a long run of `days` days may leave."""
+    return ARCHIVE_BASE_BYTES + days * ARCHIVE_BYTES_PER_DAY
+
+
+def progress_line(
+    number: int, total: int, day: str, seconds: float, archive_bytes: int | None
+) -> str:
+    size = "no archive" if archive_bytes is None else f"{archive_bytes / 1e6:.0f} MB"
+    return f"day {number}/{total}: {day}, {seconds:.0f} s, {size}"
+
+
+def run_days(
+    dates: Sequence[str],
+    run_day: Callable[[int, str], DayRun],
     *,
     archive_limit: int,
     seconds_limit: float,
-    growth_limit: float,
-) -> list[str]:
-    """Where a 30-day run breaks its limits on state size, time per day and time growth."""
-    if len(days) != 30:
-        return [f"{len(days)} days ran, not 30"]
-    breaches = [
-        f"day {number} took {day.seconds:.0f} s, over {seconds_limit}"
-        for number, day in enumerate(days, start=1)
-        if day.seconds > seconds_limit
+) -> tuple[list[DayRun], list[str]]:
+    """Run each date in turn, and stop after the first one over a limit: the days run, and that day's breaches."""
+    days: list[DayRun] = []
+    for number, day in enumerate(dates, start=1):
+        run = run_day(number, day)
+        days.append(run)
+        named = f"day {number} ({day})"
+        breaches = []
+        if run.seconds > seconds_limit:
+            breaches.append(
+                f"{named} took {run.seconds:.1f} s, over {seconds_limit:.0f} s"
+            )
+        if run.archive_bytes > archive_limit:
+            breaches.append(
+                f"{named} left an archive of {run.archive_bytes} bytes, over {archive_limit}"
+            )
+        if breaches:
+            return days, breaches
+    return days, []
+
+
+def growth_breaches(days: Sequence[DayRun], growth_limit: float) -> list[str]:
+    """Whether the last five days are too much slower than days 3 to 7, or those of them before the last five; not judged on a short run."""
+    if len(days) < GROWTH_FROM_DAYS:
+        return []
+    last_early = min(7, len(days) - 5)
+    early = mean(day.seconds for day in days[2:last_early])
+    late = mean(day.seconds for day in days[-5:])
+    if late <= growth_limit * early:
+        return []
+    return [
+        (
+            f"days {len(days) - 4} to {len(days)} average {late:.0f} s,"
+            f" over {growth_limit} times the {early:.0f} s of days 3 to {last_early}"
+        )
     ]
-    if days[-1].archive_bytes > archive_limit:
-        breaches.append(
-            f"day 30's archive has {days[-1].archive_bytes} bytes, over {archive_limit}"
-        )
-    early = mean(day.seconds for day in days[2:7])
-    late = mean(day.seconds for day in days[25:30])
-    if late > growth_limit * early:
-        breaches.append(
-            f"days 26 to 30 average {late:.0f} s, over {growth_limit} times the {early:.0f} s of days 3 to 7"
-        )
-    return breaches

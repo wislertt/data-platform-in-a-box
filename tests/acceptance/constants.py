@@ -48,10 +48,16 @@ STAGE_SERVICES = {
 MEMORY_DATE = DATES[0]
 
 # D7
-THIRTY_DATES = tuple(f"2026-01-{day:02d}" for day in range(1, 31))
-ARCHIVE_LIMIT_BYTES = 90_000_000
+LONG_RUN_DAYS = 30
+# 90,000,000 bytes at day 30, 42,000,000 at day 10
+ARCHIVE_BASE_BYTES = 18_000_000
+ARCHIVE_BYTES_PER_DAY = 2_400_000
 DAY_LIMIT_SECONDS = 300
 GROWTH_LIMIT = 1.5
+# below it, too few days are left from day 3 on to compare the last five with
+GROWTH_FROM_DAYS = 10
+# a hung command fails on its own, long before the step's limit
+COMMAND_LIMIT_SECONDS = 600
 
 # D8
 NO_HELLO_PATHS = ("data-platform/", "scripts/", ".github/", "tests/e2e/")

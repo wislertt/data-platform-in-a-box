@@ -1,18 +1,21 @@
 name: long-run
 
-# its own triggers, outside ci.yml: the 30 days take hours and run only when they change
+# its own triggers, outside ci.yml and cd.yml: the days take hours, so they run weekly and by hand
 on:
-    pull_request:
-        paths:
-            - tests/acceptance/long/**
-            - .github/workflows/long-run.yml
+    schedule:
+        - cron: "23 2 * * 1"
     workflow_dispatch:
+        inputs:
+            days:
+                description: "How many logical dates to run, 1 to 30"
+                type: number
+                default: 30
 
 permissions:
     contents: read
 
 concurrency:
-    group: long-run-${{ github.event.pull_request.number || github.ref }}
+    group: long-run-${{ github.event_name }}-${{ github.ref }}
     cancel-in-progress: true
 
 defaults:
@@ -26,6 +29,8 @@ jobs:
         timeout-minutes: 240
         env:
             IMAGE_REGISTRY: ""
+            # a scheduled run has no inputs
+            LONG_RUN_DAYS: ${{ github.event_name == 'schedule' && 10 || inputs.days }}
         steps:
             - name: checkout
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

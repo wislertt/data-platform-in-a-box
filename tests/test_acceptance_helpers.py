@@ -1,4 +1,10 @@
+import os
+import signal
+import subprocess
+import sys
+import time
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -6,17 +12,22 @@ import pytest
 from tests.acceptance.checks import (
     DayRun,
     Rows,
+    archive_limit_bytes,
     content_hash,
+    growth_breaches,
     links_outside_base,
-    long_run_breaches,
+    long_run_dates,
     memory_breaches,
     page_differences,
+    progress_line,
     read_page,
     recorded_rates,
     row_differences,
+    run_days,
     total_differences,
 )
 from tests.acceptance.stack import ECB_FILE
+from tests.helpers import run_bake
 
 COLUMNS = ["payment_id", "amount", "_loaded_at"]
 ROWS = [["pay_1", "1.00", "2026-01-01 10:00"], ["pay_2", "2.50", "2026-01-01 10:00"]]
@@ -175,32 +186,158 @@ def test_a_memory_report_that_proves_nothing_or_is_too_big_is_reported(
     assert memory_breaches(report, limit=limit, services=services)
 
 
-def thirty_days(**changed: DayRun) -> list[DayRun]:
-    return [changed.get(f"day{n}", DayRun(100.0, 1_000)) for n in range(1, 31)]
+def test_the_long_run_takes_the_dates_from_2026_01_01() -> None:
+    assert long_run_dates(3) == ("2026-01-01", "2026-01-02", "2026-01-03")
+    assert long_run_dates(30)[-1] == "2026-01-30"
 
 
-def breaches(days: list[DayRun]) -> list[str]:
-    return long_run_breaches(
-        days, archive_limit=1_000, seconds_limit=300, growth_limit=1.5
-    )
+@pytest.mark.parametrize("days", [0, 31])
+def test_a_number_of_days_outside_1_to_30_is_refused(days: int) -> None:
+    with pytest.raises(ValueError, match="1 to 30"):
+        long_run_dates(days)
 
 
-def test_thirty_days_at_the_limits_have_no_breaches() -> None:
-    late = {f"day{n}": DayRun(150.0, 1_000) for n in range(26, 31)}
-
-    assert breaches(thirty_days(**late)) == []
-    assert breaches(thirty_days(day12=DayRun(300.0, 1_000))) == []
+@pytest.mark.parametrize(("days", "limit"), [(10, 42_000_000), (30, 90_000_000)])
+def test_the_archive_limit_grows_with_the_number_of_days(days: int, limit: int) -> None:
+    assert archive_limit_bytes(days) == limit
 
 
 @pytest.mark.parametrize(
-    "days",
-    [
-        thirty_days(day30=DayRun(100.0, 1_001)),
-        thirty_days(day12=DayRun(300.1, 1_000)),
-        thirty_days(**{f"day{n}": DayRun(151.0, 1_000) for n in range(26, 31)}),
-        thirty_days()[:29],
-    ],
-    ids=["archive too big", "one slow day", "days slow down", "a day missing"],
+    ("size", "shown"), [(29_400_000, "29 MB"), (None, "no archive")]
 )
-def test_a_thirty_day_run_over_a_limit_is_reported(days: list[DayRun]) -> None:
-    assert len(breaches(days)) == 1
+def test_the_progress_line_of_a_day(size: int | None, shown: str) -> None:
+    line = progress_line(12, 30, "2026-01-12", 160.4, size)
+
+    assert line == f"day 12/30: 2026-01-12, 160 s, {shown}"
+
+
+DATES_OF_FOUR = ("2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04")
+
+
+def ran(third: DayRun) -> tuple[list[str], list[str]]:
+    """The dates `run_days` starts when the third day ends as `third`, and its breaches."""
+    started: list[str] = []
+
+    def run_day(number: int, day: str) -> DayRun:
+        started.append(day)
+        return third if number == 3 else DayRun(300.0, 1_000)
+
+    _, breaches = run_days(
+        DATES_OF_FOUR, run_day, archive_limit=1_000, seconds_limit=300
+    )
+    return started, breaches
+
+
+def test_days_at_the_limits_all_run() -> None:
+    assert ran(DayRun(300.0, 1_000)) == (list(DATES_OF_FOUR), [])
+
+
+@pytest.mark.parametrize(
+    ("third", "breach"),
+    [
+        (DayRun(300.1, 1_000), "day 3 (2026-01-03) took 300.1 s, over 300 s"),
+        (
+            DayRun(100.0, 1_001),
+            "day 3 (2026-01-03) left an archive of 1001 bytes, over 1000",
+        ),
+    ],
+    ids=["slow", "archive too big"],
+)
+def test_the_run_stops_at_the_first_day_over_a_limit_and_names_it(
+    third: DayRun, breach: str
+) -> None:
+    assert ran(third) == (list(DATES_OF_FOUR[:3]), [breach])
+
+
+def seconds(*days: float) -> list[DayRun]:
+    return [DayRun(x, 1_000) for x in days]
+
+
+@pytest.mark.parametrize("total", [10, 30])
+def test_days_that_slow_down_past_the_growth_limit_are_reported(total: int) -> None:
+    early = [100.0] * (total - 5)
+
+    assert growth_breaches(seconds(*early, *[150.0] * 5), 1.5) == []
+    assert len(growth_breaches(seconds(*early, *[151.0] * 5), 1.5)) == 1
+
+
+def test_growth_is_not_judged_below_10_days() -> None:
+    assert growth_breaches(seconds(*[100.0] * 4, *[900.0] * 5), 1.5) == []
+
+
+def hanging_bake(folder: Path, orphaned: bool = False) -> tuple[str, Path]:
+    """A `bake` that hangs with a child in a session of its own, as `ctx.run` starts one, orphaned or not: the PATH that finds it, and the file the child's process id goes to."""
+    child = folder / "child"
+    sleeper = folder / "sleeper.py"
+    sleeper.write_text(
+        "import os, pathlib, sys\n"
+        "os.setsid()\n"
+        "child = pathlib.Path(sys.argv[1])\n"
+        'new = child.with_name("child.new")\n'
+        "new.write_text(str(os.getpid()))\n"
+        "new.rename(child)\n"
+        'os.execlp("sleep", "sleep", "60")\n'
+    )
+    start = f'"{sys.executable}" "{sleeper}" "{child}" &'
+    fake = folder / "bake"
+    fake.write_text(
+        f"#!/bin/sh\necho started\n{f'({start})' if orphaned else start}\nsleep 60\n"
+    )
+    fake.chmod(0o755)
+    return f"{folder}{os.pathsep}{os.environ['PATH']}", child
+
+
+def assert_ends(process_id: int) -> None:
+    with pytest.raises(ProcessLookupError):
+        for _ in range(100):
+            os.kill(process_id, 0)
+            time.sleep(0.1)
+
+
+def test_a_command_that_hangs_is_killed_with_its_children(tmp_path: Path) -> None:
+    path, child = hanging_bake(tmp_path)
+
+    began = time.monotonic()
+    code, output = run_bake("e2e", env={"PATH": path}, time_limit=1)
+
+    assert time.monotonic() - began < 30
+    assert code != 0
+    assert "started" in output
+    assert "bake e2e did not end within 1 s" in output
+    assert_ends(int(child.read_text()))
+
+
+def test_a_process_the_kill_misses_does_not_hang_the_caller(tmp_path: Path) -> None:
+    path, child = hanging_bake(tmp_path, orphaned=True)
+
+    began = time.monotonic()
+    try:
+        code, output = run_bake("e2e", env={"PATH": path}, time_limit=1)
+    finally:
+        os.kill(int(child.read_text()), signal.SIGKILL)
+
+    assert time.monotonic() - began < 30
+    assert code != 0
+    assert "started" in output
+    assert "bake e2e did not end within 1 s" in output
+
+
+def test_an_interrupt_kills_a_time_limited_command_with_its_children(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path, child = hanging_bake(tmp_path)
+
+    communicate = subprocess.Popen.communicate
+
+    def interrupted(process: subprocess.Popen[str], *args: Any, **kwargs: Any) -> Any:
+        if process.args[0] != "bake":  # ty: ignore[not-subscriptable]
+            return communicate(process, *args, **kwargs)
+        while not child.exists():
+            time.sleep(0.01)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(subprocess.Popen, "communicate", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        run_bake("e2e", env={"PATH": path}, time_limit=60)
+
+    assert_ends(int(child.read_text()))

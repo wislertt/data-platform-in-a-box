@@ -29,13 +29,14 @@ class Stack:
     project: str
     folder: Path
     env: dict[str, str]
+    command_limit: float | None = None
 
     @property
     def state_dir(self) -> Path:
         return Path(self.env["STATE_DIR"])
 
     def bake(self, *args: str) -> tuple[int, str]:
-        return run_bake(*args, env=self.env)
+        return run_bake(*args, env=self.env, time_limit=self.command_limit)
 
     def run(self, *args: str) -> str:
         """`bake`, required to pass."""
@@ -90,7 +91,7 @@ def _hashes(names: list[str], tables: list[Table]) -> dict[str, str]:
 
 
 @contextmanager
-def throwaway_platform() -> Generator[Stack]:
+def throwaway_platform(command_limit: float | None = None) -> Generator[Stack]:
     """A `d` platform in a Compose project of its own with no volumes, removed afterwards."""
     project = f"dpbox-test-{uuid.uuid4().hex[:6]}"
     folder = Path(tempfile.mkdtemp(prefix="dpbox-test-"))
@@ -106,6 +107,7 @@ def throwaway_platform() -> Generator[Stack]:
             "STATE_BACKEND": "local",
             "STATE_DIR": str(folder / "state"),
         },
+        command_limit=command_limit,
     )
     try:
         yield stack

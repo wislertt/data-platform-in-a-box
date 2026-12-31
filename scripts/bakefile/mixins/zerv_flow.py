@@ -8,7 +8,7 @@ from bakelib.spaces.github_actions import (
 )
 
 PR_DEPLOY_JOB = """\
-needs: [e2e, check-deploy-env-labels, logical-date]
+needs: [check-deploy-env-labels, logical-date]
 if: ${{ fromJson(needs.check-deploy-env-labels.outputs.labels)['deploy-ENV'] != null }}
 permissions:
     contents: write # the lock job pushes the lock branch and the publish job pushes gh-pages
@@ -67,7 +67,7 @@ class ZervFlowMixin(ZervFlowGitHubActionsSpace):
             deploy_from_pr("n"),
             deploy_from_pr("p", require_approval=True),
         ]
-        jobs.cd.checks.jobs += leaf_checks
+        jobs.cd.checks.jobs += [*leaf_checks, call_workflow("e2e")]
         jobs.cd.deploy_with_env.jobs += [
             call_workflow("logical-date"),
             ZervFlowJob("deploy", MAIN_DEPLOY_JOB),

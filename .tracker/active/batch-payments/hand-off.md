@@ -217,7 +217,7 @@ New, in its place:
 ```md
 - `tests/e2e/`: the e2e tests, which `bake test` skips. With Docker running, run them with `uv run pytest tests/e2e`. `test_chain.py` runs `bake e2e` for two logical dates in a Compose project of its own; the other files cover stage `2-batch`, Airflow, `bake measure`, `bake handoff` and `bake state`.
 - `tests/acceptance/`: the acceptance tests, which `bake test` skips too. With Docker running, run one file at a time: `uv run pytest tests/acceptance/<file>`. CI runs them inside its `e2e` check.
-- `tests/acceptance/long/`: the 30-day test, for CI only. The check `long-run` runs it on a pull request that changes this folder or `.github/workflows/long-run.yml`.
+- `tests/acceptance/long/`: the long run, for CI only. The workflow `long-run` runs it weekly for 10 days, and by hand for up to 30.
 ```
 
 The `tests/e2e/` wording is ticket 20's, plus Airflow and `bake measure`, which came after it.
@@ -256,7 +256,7 @@ gh run watch <run id> --repo "$R"
 gh run rerun <run id> --repo "$R"
 ```
 
-Wait for CI. The 30-day check `long-run` can take up to 4 hours. This command gives up after 3, so run it again if it exits 4:
+Wait for CI. This command gives up after 3 hours, so run it again if it exits 4:
 
 ```sh
 PR=$(gh pr view autopilot --repo "$R" --json url --jq .url)
@@ -293,7 +293,7 @@ gh pr revert "$PR" --draft --title "revert: batch payments from Postgres to the 
 
 It does not bring back the old page of `d`; the next deploy replaces it.
 
-The final pull request is [15](https://github.com/wislertt/data-platform-in-a-box/pull/15), and [its checks](https://github.com/wislertt/data-platform-in-a-box/pull/15/checks) are the [done check](spec.md#done-checks) D9: merge only when all of them are green, `long-run` included.
+The final pull request is [15](https://github.com/wislertt/data-platform-in-a-box/pull/15), and [its checks](https://github.com/wislertt/data-platform-in-a-box/pull/15/checks) are the [done check](spec.md#done-checks) D9: merge only when all of them are green.
 
 ## 4. Merge to `main` and release `v0.1.0`
 
@@ -366,7 +366,7 @@ PR=$(gh pr view develop --repo "$R" --json url --jq .url)
 pr-ci-ready "$PR"
 ```
 
-The 30-day check `long-run` runs here again and can take up to 4 hours. If `pr-ci-ready` exits 4, run it again.
+If `pr-ci-ready` exits 4, run it again. `long-run` does not run on a pull request: after the merge, `gh workflow run long-run.yml --repo "$R" -f days=30` starts the 30-day run, which can take up to 4 hours.
 
 When CI is green and no open pull request has a `deploy-` label (its deploy lock would make this release's deploy of that environment fail or wait):
 
@@ -570,7 +570,7 @@ Smaller leftovers are in the platform plan's [notes](../../backlog/platform-plan
 | 8   | A date with no payments may add an empty Iceberg snapshot when it is run again. It never adds a row.                                                                                                                                                                             | Accept. The simulator writes 1000 payments a day.                                                                             | [09](issues/09-land-oltp.md)                                      |
 | 9   | Airflow runs on the host, so the memory check does not count it.                                                                                                                                                                                                                 | Accept until Airflow has a scheduler, then measure it.                                                                        | [23](issues/23-airflow.md)                                        |
 | 10  | A small stub in `measure.py` names the `orchestrator` option only to satisfy the type checker.                                                                                                                                                                                   | Keep.                                                                                                                         | [23](issues/23-airflow.md)                                        |
-| 11  | `long-run` cannot be started by hand before its file is on `main`.                                                                                                                                                                                                               | Nothing to do. The pull request of step 3 starts it.                                                                          | [21](issues/21-acceptance-in-ci.md)                               |
+| 11  | `long-run` runs weekly and by hand only once its file is on `main`.                                                                                                                                                                                                              | Before that, prove it on a throwaway branch with a `push` trigger.                                                            | [21](issues/21-acceptance-in-ci.md)                               |
 | 12  | A [bakefile bug](https://github.com/wislertt/bakefile/issues/324) makes the first `bake` in a fresh leaf folder fail in one test setup. The tests work around it.                                                                                                                | Fix it in bakefile, not here.                                                                                                 | [08](issues/08-snapshot-proof.md)                                 |
 
 **Check:** each answer is a line under its ticket's Comments.

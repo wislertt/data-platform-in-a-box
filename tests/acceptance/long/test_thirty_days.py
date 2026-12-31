@@ -1,16 +1,31 @@
-"""Done check D7: 30 daily runs, each from the state alone, keep state and time bounded; needs Docker, runs in CI only."""
+"""Done check D7: up to 30 daily runs, each from the state alone, keep state and time bounded; needs Docker, runs in CI only.
+
+`LONG_RUN_DAYS` sets the number of days, 30 by default.
+"""
 
 import json
+import os
 import time
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
-from tests.acceptance.checks import DayRun, long_run_breaches
+import pytest
+
+from tests.acceptance.checks import (
+    DayRun,
+    archive_limit_bytes,
+    growth_breaches,
+    long_run_dates,
+    progress_line,
+    run_days,
+)
 from tests.acceptance.constants import (
-    ARCHIVE_LIMIT_BYTES,
+    COMMAND_LIMIT_SECONDS,
     DAY_LIMIT_SECONDS,
     GROWTH_LIMIT,
+    LONG_RUN_DAYS,
     PAYMENTS_PER_DATE,
-    THIRTY_DATES,
 )
 from tests.acceptance.stack import Stack, throwaway_platform
 
@@ -22,8 +37,14 @@ def archive_bytes(stack: Stack, day: str) -> int | None:
     return found[0].stat().st_size if found else None
 
 
-def daily_run(stack: Stack, day: str) -> DayRun:
-    """One day on a machine that keeps nothing: pull the state, run, push it; the line is written also on failure."""
+def daily_run(
+    stack: Stack,
+    total: int,
+    report: Callable[[str], None],
+    number: int,
+    day: str,
+) -> DayRun:
+    """One day on a machine that keeps nothing: pull the state, run, push it; its lines are written also on failure."""
     stack.run("down", "--volumes")
     started = time.monotonic()
     try:
@@ -36,30 +57,38 @@ def daily_run(stack: Stack, day: str) -> DayRun:
         line = {"logical_date": day, "seconds": seconds, "archive_bytes": size}
         with DAYS_FILE.open("a") as days:
             days.write(json.dumps(line) + "\n")
+        report(progress_line(number, total, day, seconds, size))
     assert size is not None, f"no snapshot of {day} in {stack.state_dir}"
     return DayRun(seconds, size)
 
 
-def test_thirty_days_keep_state_and_time_bounded() -> None:
-    """D7: day 30's archive, each day's time and the growth of the last five days stay under their limits."""
+def test_the_days_keep_state_and_time_bounded(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """D7: each day's time and archive, and the growth of the last five days, stay under their limits."""
+    dates = long_run_dates(int(os.environ.get("LONG_RUN_DAYS") or LONG_RUN_DAYS))
+
+    def report(line: str) -> None:
+        # past pytest's capture; a job's live log shows a line only once its newline is written
+        with capsys.disabled():
+            print(f"\n{line}", flush=True)
+
     DAYS_FILE.parent.mkdir(exist_ok=True)
     DAYS_FILE.write_text("")
-    with throwaway_platform() as stack:
-        days = [daily_run(stack, day) for day in THIRTY_DATES]
+    with throwaway_platform(command_limit=COMMAND_LIMIT_SECONDS) as stack:
+        days, breaches = run_days(
+            dates,
+            partial(daily_run, stack, len(dates), report),
+            archive_limit=archive_limit_bytes(len(dates)),
+            seconds_limit=DAY_LIMIT_SECONDS,
+        )
+        assert not breaches, "\n".join(breaches)
+        breaches = growth_breaches(days, GROWTH_LIMIT)
+        assert not breaches, "\n".join(breaches)
         stack.run("state", "pull")
         stack.run("up")
-        [dates] = stack.trino(
+        [counts] = stack.trino(
             "select payment_date, count(*) from pay.fact.payment group by 1"
         )
 
-    # a pull that restored nothing would still pass every limit, so the state must hold every day
-    assert dict(dates.rows) == dict.fromkeys(THIRTY_DATES, PAYMENTS_PER_DATE)
-    assert (
-        long_run_breaches(
-            days,
-            archive_limit=ARCHIVE_LIMIT_BYTES,
-            seconds_limit=DAY_LIMIT_SECONDS,
-            growth_limit=GROWTH_LIMIT,
-        )
-        == []
-    )
+    assert dict(counts.rows) == dict.fromkeys(dates, PAYMENTS_PER_DATE)
