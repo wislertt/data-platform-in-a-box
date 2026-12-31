@@ -6,6 +6,7 @@ classifiers = ["Private :: Do Not Upload"]
 requires-python = ">=3.15"
 dependencies = [
   "boto3>=1.40.0",
+  "object-store",
   "platform-kit",
   "pyarrow>=26.0.1",
   "pyyaml>=6.0"
@@ -15,7 +16,6 @@ dependencies = [
 dev = [
   "bakefile[lib]>=0.0.156",
   "deptry>=0.24.0",
-  "object-store",
   "polaris",
   "postgres",
   "pyiceberg[pyarrow]>=0.12.0",
@@ -39,7 +39,7 @@ boto3 = ["boto3", "botocore"]
 
 [tool.deptry.per_rule_ignores]
 # the Spark image brings it, and only the job inside it imports it
-DEP001 = ["pyspark"]
+DEP001 = ["ecb_rates", "land", "pyspark"]
 
 [tool.ruff.lint.isort]
 # so root `bake lint` and the leaf's own lint agree on the import groups
@@ -50,7 +50,8 @@ known-first-party = ["batch_ingest"]
 "src/batch_ingest/spark_job/*.py" = "py310"
 
 [tool.ty.analysis]
-allowed-unresolved-imports = ["pyspark.**"]
+# the Spark job imports its neighbours as the image finds them, beside the script
+allowed-unresolved-imports = ["ecb_rates", "land", "pyspark.**"]
 
 [tool.uv.sources]
 object-store = { path = "../../../undercurrents/platform/object-store", editable = true }

@@ -157,9 +157,9 @@ Postgres database `payments`, schema `public`. Timestamps are `timestamptz(6)`, 
 ### ECB input and its weekend rule
 
 - Source: `https://data-api.ecb.europa.eu/service/data/EXR/D.USD+GBP+CHF+JPY.EUR.SP00.A?startPeriod=<D minus 10 days>&endPeriod=<D>&format=csvdata`. Columns used: `CURRENCY`, `TIME_PERIOD`, `OBS_VALUE`. A value is units of the currency per 1 EUR.
-- The response is stored as received at `ecb/_logical_date=D/exr.csv` in the `raw` bucket before it is parsed. When that object exists, the job parses it and fetches nothing.
+- The response is stored as received at `ecb/_logical_date=D/exr.csv` in the `raw` bucket, after its rates pass the checks below: the stored file is never changed, so a bad one would fail every rerun. A redirect is refused. When that object exists, the job parses it and fetches nothing.
 - `ECB_SOURCE` may be a file with the same columns and a wider range. The job keeps only rows from D minus 10 days to D.
-- A day uses the latest rate dated on or before D. A weekend or TARGET holiday therefore uses the previous business day's. If any of the four currencies has no rate in the window, the job exits 1.
+- A day uses the latest rate dated on or before D. A weekend or TARGET holiday therefore uses the previous business day's. If any of the four currencies has no rate in the window, or lacks a date in the window that another has, the job stores nothing and exits 1.
 - Recorded test file: `tests/fixtures/ecb/exr.csv`, 2025-12-22 to 2026-01-30. No test calls the network.
 
 ### Lakehouse tables
@@ -312,6 +312,7 @@ Checked on 2026-12-30: the ECB request above answers, and has rates for 2025-12-
 
 Departures from this spec go here.
 
+- Ticket 17, "ECB input": the answer is checked before it is stored, not after, because a stored file is never replaced; a redirect is refused, and the four currencies must have the same dates in the window. Affects tickets 17 and 19.
 - Ticket 07: `bake query trino` never restarts a running Trino. It exits 1 when that Trino runs as another principal, and runs of one Compose project take turns. Affects tickets 08, 10, 17 and 18: stop the Trino, or pass its principal.
 - 2026-12-30, ticket 11, the state store. Affects ticket 12.
     - `bake state push` and `bake state pull` refuse when the newest snapshot was saved from another Compose project, so two worktrees that share one `STATE_DIR` cannot delete or restore each other's state. `--any-project` accepts it, to move state between machines.

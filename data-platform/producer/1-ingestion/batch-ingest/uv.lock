@@ -61,6 +61,7 @@ version = "0.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "boto3" },
+    { name = "object-store" },
     { name = "platform-kit" },
     { name = "pyarrow" },
     { name = "pyyaml" },
@@ -70,7 +71,6 @@ dependencies = [
 dev = [
     { name = "bakefile", extra = ["lib"] },
     { name = "deptry" },
-    { name = "object-store" },
     { name = "polaris" },
     { name = "postgres" },
     { name = "pyiceberg", extra = ["pyarrow"] },
@@ -82,6 +82,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "boto3", specifier = ">=1.40.0" },
+    { name = "object-store", editable = "../../../undercurrents/platform/object-store" },
     { name = "platform-kit", editable = "../../../undercurrents/platform/platform-kit" },
     { name = "pyarrow", specifier = ">=26.0.1" },
     { name = "pyyaml", specifier = ">=6.0" },
@@ -91,7 +92,6 @@ requires-dist = [
 dev = [
     { name = "bakefile", extras = ["lib"], specifier = ">=0.0.156" },
     { name = "deptry", specifier = ">=0.24.0" },
-    { name = "object-store", editable = "../../../undercurrents/platform/object-store" },
     { name = "polaris", editable = "../../../undercurrents/platform/polaris" },
     { name = "postgres", editable = "../../../undercurrents/platform/postgres" },
     { name = "pyiceberg", extras = ["pyarrow"], specifier = ">=0.12.0" },
