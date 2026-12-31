@@ -1,4 +1,5 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Generator, Sequence
+from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 from typing import Annotated, Unpack
@@ -59,11 +60,21 @@ from scripts.bakefile.locations import (
 )
 from scripts.bakefile.mixins.checks import ChecksMixin
 from scripts.bakefile.mixins.measure import MeasureMixin
-from scripts.bakefile.mixins.query import QueryMixin
+from scripts.bakefile.mixins.query import (
+    TRINO_SERVICE,
+    QueryMixin,
+    only_one_trino_query,
+    running_principal,
+)
 from scripts.bakefile.mixins.state import StateMixin
 from scripts.bakefile.mixins.zerv_flow import ZervFlowMixin
 from scripts.bakefile.pages import publish
-from scripts.bakefile.stages import CORE_SERVICES, ChainSettings
+from scripts.bakefile.stages import (
+    CORE_SERVICES,
+    ChainSettings,
+    running_services,
+    stopped_afterwards,
+)
 
 CORE_LEAVES = list(CORE_SERVICES)
 JOB_LEAVES = [
@@ -230,19 +241,63 @@ class BaseRootBakebook(
         for leaf in CORE_LEAVES + JOB_LEAVES:
             self._sync_leaf(leaf)
 
-    def _run_leaf(self, leaf: Path, *args: str) -> None:
-        self._sync_leaf(leaf)
+    def _leaf_env(self, leaf: Path) -> dict[str, str | None]:
         aws_config = str(aws_config_path(REPO, self.local_aws_config))
         site = {"SITE_BASE_PREFIX": self.site_base_prefix} if leaf == SITE_LEAF else {}
-        self.ctx.run(
-            ["bake", "-C", str(leaf), *args],
-            env=spawn_env(leaf, prepend_venv=True)
+        return (
+            spawn_env(leaf, prepend_venv=True)
             | {
                 "AWS_CONFIG_FILE": aws_config,
                 "AWS_SHARED_CREDENTIALS_FILE": aws_config,
             }
-            | site,
+            | site
         )
+
+    def _run_leaf(self, leaf: Path, *args: str) -> None:
+        self._sync_leaf(leaf)
+        self.ctx.run(["bake", "-C", str(leaf), *args], env=self._leaf_env(leaf))
+
+    @contextmanager
+    def _trino_reserved(self, project: str, principal: str) -> Generator[None]:
+        """Keep every `bake query trino` waiting, so none stops the Trino in use; refuse one that runs as another principal."""
+        with only_one_trino_query(project):
+            self._trino_runs_as(project, principal)
+            yield
+
+    def _trino_runs_as(self, project: str, principal: str) -> bool:
+        """Whether Trino runs, as `principal`; exit 1 when it runs as another one."""
+        if TRINO_SERVICE not in running_services(project):
+            return False
+        if (other := running_principal(project)) != principal:
+            console.error(
+                f"trino is running as {other}, not {principal}:"
+                f" stop it with `bake -C {TRINO_LEAF} down`",
+                markup=False,
+            )
+            raise typer.Exit(1)
+        return True
+
+    @contextmanager
+    def _trino_up(self, project: str, principal: str) -> Generator[str]:
+        """The URL of a Trino running as `principal`: one already up, or one started here and stopped afterwards."""
+        already_up = self._trino_runs_as(project, principal)
+        stops: list[Callable[[], object]] = (
+            [] if already_up else [partial(self._run_leaf, TRINO_LEAF, "down")]
+        )
+        with stopped_afterwards(stops):
+            if not already_up:
+                self._run_leaf(TRINO_LEAF, "up", "--principal", principal)
+            address = self.ctx.run(
+                ["bake", "-C", str(TRINO_LEAF), "address"],
+                env=self._leaf_env(TRINO_LEAF),
+                capture_output=True,
+            )
+            url = address.stdout.strip()
+            # without a URL dbt would build on DuckDB, and pass
+            if not url and not self.ctx.dry_run:
+                console.error("the trino leaf gave no address", markup=False)
+                raise typer.Exit(1)
+            yield url
 
 
 def root_bakebook[B: BaseRootBakebook](cls: type[B]) -> B:

@@ -1,6 +1,6 @@
 import subprocess
 from collections.abc import Callable, Generator, Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from datetime import UTC, date, datetime
 from enum import StrEnum
 from functools import partial
@@ -17,7 +17,9 @@ from platform_kit.naming import Bucket, bucket_name, load_platform_config
 
 from scripts.bakefile.locations import (
     BATCH_INGEST_LEAF,
+    DBT_LEAF,
     OBJECT_STORE_LEAF,
+    PAYMENTS_SERVICE_LEAF,
     POLARIS_LEAF,
     POSTGRES_LEAF,
     REPO,
@@ -97,6 +99,11 @@ def stopped_afterwards(stops: Iterable[Callable[[], object]]) -> Generator[None]
         raise failures[0]
 
 
+def _from_any_folder(source: str) -> str:
+    """A URL as it is, a file's path made absolute: the leaf's `bake` runs in another folder."""
+    return source if "://" in source else str(Path(source).resolve())
+
+
 def stage_leaf_commands(
     stage: Stage,
     day: date,
@@ -105,25 +112,31 @@ def stage_leaf_commands(
     env: Env,
     project: str,
     object_store: str,
+    simulator_seed: int,
+    ecb_source: str,
 ) -> Iterator[tuple[Path, *tuple[str, ...]]]:
-    """Each leaf command `stage` runs, in order: the leaf, then its arguments."""
+    """Each leaf command `stage` runs without Trino, in order: the leaf, then its arguments."""
     config = load_platform_config()
     raw_bucket = bucket_name(env, Bucket("raw"), config)
     match stage:
         case Stage.batch:
             compose = StoreCompose(project, get_store(object_store))
+            logical_date = ["--logical-date", day.isoformat()]
+            run_inputs = [*logical_date, "--loaded-at", loaded_at.isoformat()]
             yield (
                 BATCH_INGEST_LEAF,
                 "write-hello",
-                "--logical-date",
-                day.isoformat(),
-                "--loaded-at",
-                loaded_at.isoformat(),
+                *run_inputs,
                 "--raw-bucket",
                 raw_bucket,
                 "--s3-endpoint",
                 f"http://{compose.s3_address()}",
             )
+            seed = ["--seed", str(simulator_seed)]
+            yield (PAYMENTS_SERVICE_LEAF, "simulate", *logical_date, *seed)
+            yield (BATCH_INGEST_LEAF, "land-oltp", *run_inputs)
+            source = ["--source", _from_any_folder(ecb_source)] if ecb_source else []
+            yield (BATCH_INGEST_LEAF, "land-ecb", *run_inputs, *source)
         case Stage.site:
             export_location = [
                 "--exp-bucket",
@@ -157,6 +170,12 @@ class ChainSettings(Bakebook):
         def _env(self) -> Env: ...
         def _project(self) -> str: ...
         def _run_leaf(self, leaf: Path, *args: str) -> None: ...
+        def _trino_reserved(
+            self, project: str, principal: str
+        ) -> AbstractContextManager[None]: ...
+        def _trino_up(
+            self, project: str, principal: str
+        ) -> AbstractContextManager[str]: ...
 
     @command()
     def e2e(
@@ -181,15 +200,38 @@ class ChainSettings(Bakebook):
         with self._core_up(project):
             for current in stages_to_run(stage):
                 console.echo(f"stage {current.value}", highlight=False)
-                for leaf, *args in stage_leaf_commands(
-                    current,
-                    day,
-                    loaded_at,
-                    env=self._env(),
-                    project=project,
-                    object_store=self.object_store,
-                ):
-                    self._run_leaf(leaf, *args)
+                run_jobs = partial(self._run_jobs, current, day, loaded_at, project)
+                match current:
+                    case Stage.batch:
+                        with self._trino_reserved(project, "sa-dbt"):
+                            run_jobs()
+                            # Spark has exited: the two together would not fit in memory
+                            with self._trino_up(project, "sa-dbt") as url:
+                                self._build_day(day, loaded_at, url)
+                    case Stage.site:
+                        run_jobs()
+
+    def _run_jobs(
+        self, stage: Stage, day: date, loaded_at: datetime, project: str
+    ) -> None:
+        for leaf, *args in stage_leaf_commands(
+            stage,
+            day,
+            loaded_at,
+            env=self._env(),
+            project=project,
+            object_store=self.object_store,
+            simulator_seed=self.simulator_seed,
+            ecb_source=self.ecb_source,
+        ):
+            self._run_leaf(leaf, *args)
+
+    def _build_day(self, day: date, loaded_at: datetime, trino_url: str) -> None:
+        run_inputs = [
+            *("--logical-date", day.isoformat()),
+            *("--loaded-at", loaded_at.isoformat()),
+        ]
+        self._run_leaf(DBT_LEAF, "build-day", *run_inputs, "--trino-url", trino_url)
 
     @contextmanager
     def _core_up(self, project: str) -> Generator[None]:

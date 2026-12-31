@@ -315,6 +315,7 @@ Departures from this spec go here.
 - 2026-12-30, ticket 10: `bake measure` also writes `longest_gap_seconds` and exits 1, with no file, when a stage ran over 15 s without a good sample, since lost samples make the peak read low. Affects ticket 21, which reads the file.
 - Ticket 17, "ECB input": the answer is checked before it is stored, not after, because a stored file is never replaced; a redirect is refused, and the four currencies must have the same dates in the window. Affects tickets 17 and 19.
 - Ticket 07: `bake query trino` never restarts a running Trino. It exits 1 when that Trino runs as another principal, and runs of one Compose project take turns. Affects tickets 08, 10, 17 and 18: stop the Trino, or pass its principal.
+- Ticket 17, "ECB input": the answer is checked before it is stored, not after, because a stored file is never replaced; a redirect is refused, and the four currencies must have the same dates in the window. Affects tickets 17 and 19.
 - 2026-12-30, ticket 11, the state store. Affects ticket 12.
     - `bake state push` and `bake state pull` refuse when the newest snapshot was saved from another Compose project, so two worktrees that share one `STATE_DIR` cannot delete or restore each other's state. `--any-project` accepts it, to move state between machines.
     - `bake state push` refuses a project with no volumes. Otherwise three pushes after `bake down --volumes` would delete every good snapshot.

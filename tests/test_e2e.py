@@ -1,8 +1,11 @@
 """`bake e2e`: the stage list, and stopping only what the run started; no Docker."""
 
+import fcntl
 import subprocess
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 import typer
@@ -13,6 +16,7 @@ from tests.helpers import REPO, loaded_bakebook, run_bake
 
 PROJECT_DOWN = "docker compose --project-name p down"
 CORE = ("store", "postgres", "polaris")
+TRINO_URL = "http://127.0.0.1:55012"
 
 
 def test_without_a_stage_every_stage_runs_in_number_order() -> None:
@@ -44,45 +48,74 @@ def declare(root: Path, service: str) -> None:
 
 
 class Chain:
-    """`bake e2e 5-site` on the real root in Compose project `p`, recording each command instead of running it."""
+    """`bake e2e STAGE` on the real root in Compose project `p`, recording each command instead of running it."""
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
         self.commands: list[str] = []
-        self.failing: dict[str, int] = {}
+        self.run_options: dict[str, dict[str, Any]] = {}
+        self.trino_url = TRINO_URL
+        self.failing: dict[str, BaseException] = {}
         self.running: tuple[str, ...] = ()
+        self.principal = "sa-dbt"
+        self.lock = root / "p-query-trino.lock"
+        self.locked: dict[str, bool] = {}
         compose_files = stages.compose_files
         monkeypatch.setattr(
             stages,
             "compose_files",
             lambda leaf: compose_files(root / leaf.relative_to(REPO)),
         )
-        monkeypatch.setattr(subprocess, "run", self._docker_ps)
+        monkeypatch.setattr(subprocess, "run", self._docker)
+        # keeps the lock on Trino in this test's folder
+        monkeypatch.setattr(tempfile, "tempdir", str(root))
         monkeypatch.setenv("COMPOSE_PROJECT_NAME", "p")
         monkeypatch.setenv("LOCAL_AWS_CONFIG", str(root / "aws-config"))
         self.root = loaded_bakebook(monkeypatch, REPO / "bakefile.py", "d")
-        monkeypatch.setattr(type(self.root), "ctx", SimpleNamespace(run=self._run))
+        ctx = SimpleNamespace(run=self._run, dry_run=False)
+        monkeypatch.setattr(type(self.root), "ctx", ctx)
         # a fresh checkout has no leaf .venv, so the root would record a `uv sync` too
         monkeypatch.setattr(type(self.root), "_sync_leaf", lambda *_: None)
 
-    def _docker_ps(
+    def _docker(
         self, command: list[str], **_: object
     ) -> subprocess.CompletedProcess[str]:
-        assert command[:5] == ["docker", "compose", "--project-name", "p", "ps"]
+        if command[:2] == ["docker", "ps"]:
+            return subprocess.CompletedProcess(command, 0, f"{self.principal}\n", "")
+        assert command[:4] == ["docker", "compose", "--project-name", "p"]
+        if "port" in command:
+            assert "store" in command
+            return subprocess.CompletedProcess(command, 0, "127.0.0.1:9000\n", "")
+        assert command[4] == "ps"
         return subprocess.CompletedProcess(command, 0, "\n".join(self.running), "")
 
-    def _run(self, command: list[str], **_: object) -> None:
+    def _trino_is_locked(self) -> bool:
+        with self.lock.open("a") as file:
+            try:
+                fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+        return False
+
+    def _run(self, command: list[str], **options: Any) -> SimpleNamespace:
         if command[:2] == ["bake", "-C"]:
             command = [Path(command[2]).name, *command[3:]]
         line = " ".join(command)
         self.commands.append(line)
-        for start, code in self.failing.items():
+        self.run_options[line] = options
+        self.locked[line] = self._trino_is_locked()
+        for start, error in self.failing.items():
             if line.startswith(start):
-                raise typer.Exit(code)
+                raise error
+        return SimpleNamespace(stdout=f"{self.trino_url}\n")
 
-    def run(self, *running: str) -> None:
+    def run(self, *running: str, stage: Stage = Stage.site) -> None:
         """Run the chain while the services `running` are up."""
         self.running = running
-        self.root.e2e(logical_date="2026-01-01", stage=Stage.site)
+        self.root.e2e(logical_date="2026-01-01", stage=stage)
+
+    def names(self) -> list[str]:
+        """Each command's leaf and name, without its options."""
+        return [line.split(" --")[0] for line in self.commands]
 
     @property
     def stops(self) -> list[str]:
@@ -129,7 +162,7 @@ def test_the_run_starts_the_core_and_stops_only_what_was_down(
 def test_a_failed_start_or_stage_stops_the_same_and_keeps_its_exit_code(
     chain: Chain, failing: str, running: tuple[str, ...], stops: list[str]
 ) -> None:
-    chain.failing = {failing: 7}
+    chain.failing = {failing: typer.Exit(7)}
 
     with pytest.raises(typer.Exit) as raised:
         chain.run(*running)
@@ -162,7 +195,7 @@ def test_a_core_leaf_without_a_service_yet_counts_as_up(
 def test_a_failed_stop_keeps_the_first_error_and_still_stops_the_other_leaves(
     chain: Chain, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    chain.failing = {"site build": 7, "polaris down": 3}
+    chain.failing = {"site build": typer.Exit(7), "polaris down": typer.Exit(3)}
 
     with pytest.raises(typer.Exit) as raised:
         chain.run("store")
@@ -173,10 +206,161 @@ def test_a_failed_stop_keeps_the_first_error_and_still_stops_the_other_leaves(
 
 
 def test_a_failed_stop_fails_a_run_that_passed(chain: Chain) -> None:
-    chain.failing = {"polaris down": 3}
+    chain.failing = {"polaris down": typer.Exit(3)}
 
     with pytest.raises(typer.Exit) as raised:
         chain.run("store")
 
     assert raised.value.exit_code == 3
     assert chain.stops == ["polaris down", "postgres down"]
+
+
+BATCH_JOBS = [
+    "batch-ingest write-hello",
+    "payments-service simulate",
+    "batch-ingest land-oltp",
+    "batch-ingest land-ecb",
+]
+
+
+def options(line: str) -> dict[str, str]:
+    """The `--name value` pairs of a recorded command."""
+    words = line.split()
+    return dict(zip(words[2::2], words[3::2], strict=True))
+
+
+def test_the_batch_stage_lands_the_day_then_builds_it_on_a_trino_of_its_own(
+    chain: Chain,
+) -> None:
+    chain.run(*CORE, stage=Stage.batch)
+
+    assert chain.names() == [
+        *BATCH_JOBS,
+        "trino up",
+        "trino address",
+        "dbt build-day",
+        "trino down",
+    ]
+    _, simulate, land_oltp, land_ecb, up, _, build_day, _ = chain.commands
+    loaded_at = options(land_oltp)["--loaded-at"]
+    day = {"--logical-date": "2026-01-01"}
+    assert options(simulate) == day | {"--seed": "42"}
+    assert options(land_oltp) == day | {"--loaded-at": loaded_at}
+    # no source: the leaf's default is the ECB data API
+    assert options(land_ecb) == day | {"--loaded-at": loaded_at}
+    assert options(up) == {"--principal": "sa-dbt"}
+    assert options(build_day) == day | {
+        "--loaded-at": loaded_at,
+        "--trino-url": TRINO_URL,
+    }
+
+
+@pytest.mark.parametrize(
+    ("source", "passed"),
+    [
+        pytest.param("rates.csv", "{cwd}/rates.csv", id="file"),
+        pytest.param("https://rates.test/exr", "https://rates.test/exr", id="url"),
+    ],
+)
+def test_the_seed_and_the_ecb_source_reach_their_jobs(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, source: str, passed: str
+) -> None:
+    monkeypatch.setenv("SIMULATOR_SEED", "7")
+    monkeypatch.setenv("ECB_SOURCE", source)
+    chain = Chain(monkeypatch, tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    chain.run(*CORE, stage=Stage.batch)
+
+    _, simulate, _, land_ecb, *_ = chain.commands
+    assert options(simulate)["--seed"] == "7"
+    assert options(land_ecb)["--source"] == passed.format(cwd=tmp_path.resolve())
+
+
+def test_the_address_is_captured_in_the_environment_of_the_trino_leaf(
+    chain: Chain,
+) -> None:
+    chain.run(*CORE, stage=Stage.batch)
+
+    asked = chain.run_options["trino address"]
+    assert asked["capture_output"] is True
+    assert asked["env"] == chain.run_options["trino up --principal sa-dbt"]["env"]
+
+
+def test_an_empty_address_is_refused_before_dbt_builds_on_duckdb(
+    chain: Chain, capsys: pytest.CaptureFixture[str]
+) -> None:
+    chain.trino_url = ""
+
+    with pytest.raises(typer.Exit) as raised:
+        chain.run(*CORE, stage=Stage.batch)
+
+    assert raised.value.exit_code == 1
+    assert "no address" in capsys.readouterr().err
+    assert chain.names() == [*BATCH_JOBS, "trino up", "trino address", "trino down"]
+
+
+def test_the_batch_stage_leaves_a_trino_that_was_running(chain: Chain) -> None:
+    chain.run(*CORE, "trino", stage=Stage.batch)
+
+    assert chain.names() == [*BATCH_JOBS, "trino address", "dbt build-day"]
+
+
+def test_a_trino_of_another_principal_is_refused_before_anything_runs(
+    chain: Chain, capsys: pytest.CaptureFixture[str]
+) -> None:
+    chain.principal = "sa-trino"
+
+    with pytest.raises(typer.Exit) as raised:
+        chain.run(*CORE, "trino", stage=Stage.batch)
+
+    assert raised.value.exit_code == 1
+    assert chain.commands == []
+    said = capsys.readouterr().err
+    assert "running as sa-trino" in said
+    assert "platform/trino down" in said
+
+
+@pytest.mark.parametrize("failing", ["trino up", "trino address", "dbt build-day"])
+@pytest.mark.parametrize("error", [typer.Exit(7), KeyboardInterrupt()], ids=type)
+def test_a_failure_or_ctrl_c_still_stops_the_trino_the_stage_started(
+    chain: Chain, failing: str, error: BaseException
+) -> None:
+    chain.failing = {failing: error}
+
+    with pytest.raises(type(error)) as raised:
+        chain.run(*CORE, stage=Stage.batch)
+
+    assert raised.value is error
+    assert chain.stops == ["trino down"]
+
+
+def test_a_failed_build_leaves_a_trino_that_was_running(chain: Chain) -> None:
+    chain.failing = {"dbt build-day": typer.Exit(7)}
+
+    with pytest.raises(typer.Exit):
+        chain.run(*CORE, "trino", stage=Stage.batch)
+
+    assert chain.stops == []
+
+
+def test_a_failed_landing_starts_no_trino(chain: Chain) -> None:
+    chain.failing = {"batch-ingest land-ecb": typer.Exit(7)}
+
+    with pytest.raises(typer.Exit):
+        chain.run(*CORE, stage=Stage.batch)
+
+    assert chain.names() == BATCH_JOBS
+
+
+def test_trino_stops_before_the_core_the_run_started(chain: Chain) -> None:
+    chain.run(stage=Stage.batch)
+
+    assert chain.commands[0] == "bake up"
+    assert chain.stops == ["trino down", PROJECT_DOWN]
+
+
+def test_no_query_can_stop_trino_under_the_batch_stage(chain: Chain) -> None:
+    chain.run(*CORE, stage=Stage.batch)
+
+    assert all(chain.locked.values())

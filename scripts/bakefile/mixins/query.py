@@ -30,12 +30,14 @@ Out = Annotated[Path, typer.Option(help="Where the JSON results go")]
 
 @contextmanager
 def only_one_trino_query(project: str) -> Generator[None]:
-    """One `bake query trino` of `project` at a time, so none stops the Trino another uses; the system unlocks when the process dies."""
+    """One `bake query trino` or batch stage of `project` at a time, so none stops the Trino another uses; the system unlocks when the process dies."""
     with (Path(tempfile.gettempdir()) / f"{project}-query-trino.lock").open("a") as f:
         try:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            console.echo("waiting for another `bake query trino` to finish")
+            console.echo(
+                "waiting for another `bake query trino` or `bake e2e` to finish"
+            )
             fcntl.flock(f, fcntl.LOCK_EX)
         yield
 
