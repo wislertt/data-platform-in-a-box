@@ -53,7 +53,7 @@ The repo is public from day one (free Actions and Pages). The early history will
 The batch payments milestone absorbed seeds 05 to 09, 11 and 14, whose files are deleted. These parts of them were not built or not decided:
 
 - From 05: the Postgres roles in Terraform `core`. The postgres leaf's `up` creates them today. They belong with PR 04.
-- From 07: whether e2e moves behind a label, since it now runs on every PR. Decide it with the job times of a full CI run.
+- From 07: whether e2e moves behind a label. It runs on every PR, about 25 minutes (e2e 22, four-days 18, same-seed 13, memory 5, in parallel). Recommended: keep it until Actions minutes run short.
 - From 07: Spark or a single-node writer for batch ingest. The ECB rates are about 30 rows a day, so PyIceberg or Polars would do for them (`docs/research/batch-language-choice.md`). Spark stays: it now lands the Postgres tables too.
 - From 08: the stage does not compare Trino's read with what Spark wrote; only the e2e and acceptance tests do.
 - From 09: DuckDB-WASM and Observable Plot on the page (ADR 0008). One build does not serve `/`, `/d/` and `/n/`: the base path is set per env at build time.

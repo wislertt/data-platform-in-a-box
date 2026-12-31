@@ -36,7 +36,6 @@ How this repo extends bake (the `bakefile` package: the `bake` CLI and the `bake
     | `bake console`                                               | print the object store console's URL and login                                                      |
 
 - When a step of `2-batch` fails for a date, `bake e2e` refuses the next date and names the one to run again.
-- A local platform from before `simulated_day` had the column `finished` needs its volumes removed once: `bake down --volumes`.
 - `bake e2e 2-batch --logical-date D --orchestrator airflow` runs that stage's steps as an Airflow DAG. The default is `bake`.
 - `bake query` and `bake measure` write to `--out`, whose folder must exist. `bake query` needs the core up. `bake state pull` refuses to run while the core is up.
 - Settings are environment variables:

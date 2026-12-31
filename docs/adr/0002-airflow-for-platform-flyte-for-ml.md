@@ -6,9 +6,9 @@ Two kinds of work need orchestration: the platform's daily pipelines, one logica
 
 ## Decision
 
-Airflow 3 orchestrates the platform from `data-platform/undercurrents/orchestration/`, starting in P1; P0 has no orchestrator and `bake` runs the stub jobs. Flyte runs the AI/ML layer from `data-platform/consumer/ml/`, owned by the ML side, and Airflow triggers it when the day's facts are published.
+Airflow 3 orchestrates the platform from `data-platform/undercurrents/orchestration/`. Today it can run the steps of stage `2-batch`, with `bake e2e 2-batch --orchestrator airflow`. The default is still `bake`. Flyte runs the AI/ML layer from `data-platform/consumer/ml/`, owned by the ML side, and Airflow triggers it when the day's facts are published.
 
-Not built yet: Airflow arrives in P1, Flyte in P4. Whether Flyte stays is still open: its local setup runs Kubernetes inside Docker, the heaviest part of the stack, and it barely appears in job postings.
+Not built yet: a scheduler for Airflow, and Flyte, which arrives in P4. Whether Flyte stays is still open: its local setup runs Kubernetes inside Docker, the heaviest part of the stack, and it barely appears in job postings.
 
 ## Considered options
 

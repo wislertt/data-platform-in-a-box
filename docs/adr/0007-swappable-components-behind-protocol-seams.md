@@ -10,7 +10,7 @@ Components meet only through standard protocols: S3, Iceberg REST, the Kafka pro
 
 One primary option runs the daily chain and is the only one that produces fixtures, so results stay comparable and deterministic. Backup options run in a weekly compat job and on PRs that touch the platform. In P0 the object store is the only component with a tested backup: RustFS is primary, SeaweedFS the backup. Each other component's backup is decided at its phase start.
 
-Not built yet: P0 PR 03 adds RustFS and the S3 contract tests, PR 13 adds SeaweedFS and the compat job.
+Not built yet: P0 PR 13 adds SeaweedFS and the compat job.
 
 ## Considered options
 

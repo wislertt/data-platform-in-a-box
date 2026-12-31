@@ -405,6 +405,25 @@ def test_a_missing_out_folder_fails_before_the_stage_runs(measured: Measure) -> 
     assert measured.commands == []
 
 
+def test_an_out_that_is_a_folder_is_refused_before_the_stage_runs(
+    tmp_path: Path,
+) -> None:
+    fake_docker(tmp_path, f"echo x >> {tmp_path / 'calls'}; exit 7")
+    env = {
+        "ENV": "d",
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "COMPOSE_PROJECT_NAME": "p",
+        "LOCAL_AWS_CONFIG": str(tmp_path / "aws-config"),
+    }
+    date = ["--logical-date", "2026-01-01"]
+
+    code, output = run_bake("measure", "5-site", *date, "--out", str(tmp_path), env=env)
+
+    assert code == 2, output
+    assert "directory" in output
+    assert not (tmp_path / "calls").exists()
+
+
 def test_bake_keeps_the_stage_s_output_and_exit_code(tmp_path: Path) -> None:
     fake_docker(
         tmp_path,

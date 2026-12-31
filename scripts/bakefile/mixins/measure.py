@@ -35,7 +35,9 @@ class MeasureMixin(Bakebook):
         logical_date: Annotated[
             str, typer.Option(help="The logical date to run, as YYYY-MM-DD")
         ],
-        out: Annotated[Path, typer.Option(help="Where the JSON measurement goes")],
+        out: Annotated[
+            Path, typer.Option(help="Where the JSON measurement goes", dir_okay=False)
+        ],
         budget_bytes: Annotated[
             int, typer.Option(help="Exit 1 when the total peak is above this")
         ] = BUDGET_BYTES,

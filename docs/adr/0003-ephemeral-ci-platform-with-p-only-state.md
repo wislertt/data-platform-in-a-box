@@ -8,9 +8,9 @@ The repo must cost $0, and nothing may run 24/7. GitHub's free services are the 
 
 The platform exists only during a run. CI brings it up from Docker images, runs the logical date, publishes the static site to GitHub Pages and tears everything down.
 
-State is the set of volumes a run leaves behind: the object store, Polaris's Postgres, a dump of the OLTP Postgres and the simulator's position. Only `p` keeps it between runs, as an asset of one `state` GitHub release. `p` keeps its last 3 assets and can roll back to an older one, so a bad run never forces a rebuild from the seed. `d` and `n` get fresh data from `p` on every deploy and keep their final state only as a 7-day Actions artifact. A state store with a `local` backend (default) and a `github-release` backend gives the same flow with and without GitHub.
+State is the set of volumes a run leaves behind: the object store, and one Postgres that holds Polaris's catalog, the source database, the dates the simulator has done, and whether each of those days is finished. Only `p` keeps it between runs, as an asset of one `state` GitHub release. `p` keeps its last 3 assets and can roll back to an older one, so a bad run never forces a rebuild from the seed. `d` and `n` get fresh data from `p` on every deploy and keep their final state only as a 7-day Actions artifact. A state store with a `local` backend (default) and a `github-release` backend gives the same flow with and without GitHub.
 
-P0 PR 10 deploys `d`, `n` and `p` from CI, each keeping its final state as a 7-day Actions artifact. Not built yet: PR 11 adds the state store and `p`'s `state` release; until then every deploy starts from the seed, and `d` and `n` do until stage 0 arrives in P1.
+CI deploys `d`, `n` and `p`, each keeping its final state as a 7-day Actions artifact. The state store and both backends are built; the `github-release` one has run only against a stand-in for `gh`. Not built yet: a workflow that pulls and pushes `p`'s state. Until then every deploy starts from the seed, and `d` and `n` do until stage 0 arrives in P1.
 
 ## Considered options
 

@@ -10,7 +10,7 @@ Tables are Apache Iceberg. Apache Polaris is the catalog, reached only through t
 
 Polaris's catalog, namespaces, principals and grants are created by an idempotent `bake` step through its REST API, not Terraform: Apache's Polaris provider has no release yet, and the one community provider is too young for the daily run.
 
-Not built yet: P0 PR 05 brings up Polaris and its setup step, PR 06 credential vending, PRs 07 and 08 the first Spark write and Trino read. DuckDB arrives with the site in PR 09.
+Not built yet: Flink, Feast and in-browser SQL. DuckDB reads the site's export at build time and runs the dbt project's fast tests.
 
 ## Considered options
 

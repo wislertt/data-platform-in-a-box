@@ -3,4 +3,3 @@
 - **Automated checks**: the `steering` check reports a backticked path only when its first segment exists, so planned paths such as `data-platform/undercurrents/platform/images.yaml` in `docs/reference/architecture.md` pass unchecked.
 
 Seen: 2026-12-15
-Missed: 0

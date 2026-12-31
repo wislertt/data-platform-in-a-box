@@ -10,7 +10,7 @@ Every surface uses one closed set of data prefixes instead of medallion names, a
 
 The env code appears in bucket names only; catalog, namespace and topic names are the same in every environment.
 
-Not built yet: P0 PR 04 creates the buckets and PR 05 the six namespaces and their grants. The first table, `raw.hello`, arrives in PR 07; dbt and its contracts in P1.
+`bake up` creates the buckets, the six namespaces and their grants. The first table is `raw.oltp_payments`. Every table dbt builds has a contract, except the snapshots `dim.card_history` and `dim.merchant_history`, since dbt gives snapshots no contract.
 
 ## Considered options
 
