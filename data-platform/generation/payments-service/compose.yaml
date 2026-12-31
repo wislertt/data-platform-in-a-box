@@ -1,0 +1,11 @@
+services:
+    payments-simulator:
+        image: ${IMAGE_GOLANG:?run bake simulate}
+        entrypoint: ["/app/payments-simulator"]
+        init: true
+        # it only reads the binary and talks to Postgres
+        user: "65534:65534"
+        environment:
+            PAYMENTS_DSN: ${PAYMENTS_DSN:?run bake simulate}
+        volumes:
+            - ./.cache/bin:/app:ro

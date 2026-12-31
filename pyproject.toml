@@ -25,7 +25,12 @@ dev = [
 
 [tool.deptry]
 # each leaf is its own project and declares its own dependencies
-extend_exclude = ["data-platform/consumer/site/tests", "data-platform/producer", "data-platform/undercurrents"]
+extend_exclude = [
+  "data-platform/consumer/site/tests",
+  "data-platform/generation/payments-service/tests",
+  "data-platform/producer",
+  "data-platform/undercurrents"
+]
 known_first_party = ["scripts"]
 
 [tool.deptry.package_module_name_map]
