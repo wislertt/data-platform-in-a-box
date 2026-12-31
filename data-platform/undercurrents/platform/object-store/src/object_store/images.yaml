@@ -1,0 +1,4 @@
+# The object store's images by tag and digest; each component leaf pins only the images it starts.
+images:
+    rustfs: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+    rustfs-cli: rustfs/rc:v0.1.38@sha256:3c080aff53f0d3b06554fd08711d05c80be40bd7e56001874d7df5e18d5ec88a

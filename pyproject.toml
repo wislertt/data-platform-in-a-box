@@ -1,0 +1,51 @@
+[project]
+name = "data-platform-in-a-box"
+version = "0.0.0" # use git tag
+license = "Apache-2.0"
+description = "A full batch and streaming data platform for payments that runs in local Docker and free GitHub Actions."
+readme = "README.md"
+classifiers = ["Private :: Do Not Upload"]
+requires-python = ">=3.15"
+dependencies = [
+  "bakefile[lib]>=0.0.156",
+  "object-store",
+  "platform-kit",
+  "pyyaml>=6.0.3",
+  "typer>=0.29.3"
+]
+
+[dependency-groups]
+dev = [
+  "deptry>=0.24.0",
+  "pre-commit>=4.5.1",
+  "pytest-cov>=7.0.0",
+  "pytest>=9.0.2",
+  "toml-sort>=0.24.3"
+]
+
+[tool.deptry]
+# each leaf is its own project and declares its own dependencies
+extend_exclude = [
+  "data-platform/consumer/site/tests",
+  "data-platform/generation/payments-service/tests",
+  "data-platform/producer",
+  "data-platform/undercurrents"
+]
+known_first_party = ["scripts"]
+
+[tool.deptry.package_module_name_map]
+bakefile = ["bake", "bakelib"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[tool.ty.src]
+# each leaf type-checks against its own environment through `bake foreach lint`
+exclude = ["data-platform/producer", "data-platform/undercurrents"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+object-store = { path = "data-platform/undercurrents/platform/object-store", editable = true }
+platform-kit = { path = "data-platform/undercurrents/platform/platform-kit", editable = true }

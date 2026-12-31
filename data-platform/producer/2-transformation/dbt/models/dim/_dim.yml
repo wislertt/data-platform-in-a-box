@@ -1,0 +1,110 @@
+version: 2
+
+models:
+    - name: dim__card
+      description: One row per version of a card, with when it applied.
+      config:
+          contract: { enforced: true }
+          meta: { owner: producer }
+      columns:
+          - name: card_sk
+            data_type: varchar
+            description: "The key of one version of a card."
+            data_tests: [not_null, unique]
+          - name: card_id
+            data_type: varchar
+            description: "The card's id."
+            data_tests: [not_null]
+          - name: customer_id
+            data_type: varchar
+            description: "The customer who holds the card."
+            data_tests: [not_null]
+          - name: brand
+            data_type: varchar
+            description: "The card network."
+            data_tests: [not_null, { accepted_values: { arguments: { values: [visa, mastercard] } } }]
+          - name: last4
+            data_type: varchar
+            description: "The last four digits of the card number."
+            data_tests: [not_null]
+          - name: status
+            data_type: varchar
+            description: "Whether the card can pay."
+            data_tests: [not_null, { accepted_values: { arguments: { values: [active, blocked] } } }]
+          - name: valid_from
+            data_type: &timestamptz "{{ 'timestamp(6) with time zone' if target.type == 'trino' else 'timestamp with time zone' }}"
+            description: "When this version starts to apply."
+            data_tests: [not_null]
+          - name: valid_to
+            data_type: *timestamptz
+            description: "When the next version starts to apply, null for the current one."
+          - name: is_current
+            data_type: boolean
+            description: "Whether this is the latest version."
+            data_tests: [not_null]
+          - name: _logical_date
+            data_type: date
+            description: "The UTC day of `valid_from`."
+            data_tests: [not_null]
+          - name: _loaded_at
+            data_type: *timestamptz
+            description: "The `--loaded-at` of the run that built the row."
+            data_tests: [not_null]
+          - name: _source
+            data_type: varchar
+            description: "The model that wrote the row."
+            data_tests: [not_null]
+
+    - name: dim__merchant
+      description: One row per version of a merchant, with when it applied.
+      config:
+          contract: { enforced: true }
+          meta: { owner: producer }
+      columns:
+          - name: merchant_sk
+            data_type: varchar
+            description: "The key of one version of a merchant."
+            data_tests: [not_null, unique]
+          - name: merchant_id
+            data_type: varchar
+            description: "The merchant's id."
+            data_tests: [not_null]
+          - name: name
+            data_type: varchar
+            description: "The merchant's trading name."
+            data_tests: [not_null]
+          - name: risk_category
+            data_type: varchar
+            description: "How risky the merchant is."
+            data_tests: [not_null, { accepted_values: { arguments: { values: [low, medium, high] } } }]
+          - name: country_code
+            data_type: varchar
+            description: "The merchant's country."
+            data_tests: [not_null]
+          - name: tz
+            data_type: varchar
+            description: "The merchant's time zone."
+            data_tests: [not_null]
+          - name: valid_from
+            data_type: *timestamptz
+            description: "When this version starts to apply."
+            data_tests: [not_null]
+          - name: valid_to
+            data_type: *timestamptz
+            description: "When the next version starts to apply, null for the current one."
+          - name: is_current
+            data_type: boolean
+            description: "Whether this is the latest version."
+            data_tests: [not_null]
+          - name: _logical_date
+            data_type: date
+            description: "The UTC day of `valid_from`."
+            data_tests: [not_null]
+          - name: _loaded_at
+            data_type: *timestamptz
+            description: "The `--loaded-at` of the run that built the row."
+            data_tests: [not_null]
+          - name: _source
+            data_type: varchar
+            description: "The model that wrote the row."
+            data_tests: [not_null]

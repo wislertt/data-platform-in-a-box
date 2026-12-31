@@ -1,0 +1,109 @@
+name: e2e
+
+on:
+    workflow_call:
+
+permissions:
+    contents: read
+
+defaults:
+    run:
+        shell: bash
+
+jobs:
+    e2e:
+        name: ${{ matrix.name }}
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - name: e2e
+                      args: tests/e2e
+                    - name: four-days
+                      args: tests/acceptance/test_four_days.py
+                    - name: same-seed
+                      args: tests/acceptance/test_same_seed.py
+                    - name: memory
+                      args: tests/acceptance/test_memory.py
+                    # every other acceptance file, a new one included
+                    - name: repo-checks
+                      args: >-
+                          tests/acceptance
+                          --ignore=tests/acceptance/long
+                          --ignore=tests/acceptance/test_four_days.py
+                          --ignore=tests/acceptance/test_same_seed.py
+                          --ignore=tests/acceptance/test_memory.py
+                    - name: chain
+                      directory: data-platform/producer/2-transformation/dbt
+                      args: tests/chain -m chain
+        runs-on: ubuntu-24.04-arm
+        timeout-minutes: 60
+        env:
+            IMAGE_REGISTRY: ""
+        steps:
+            - name: checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: setup-mise
+              uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+
+            - name: install-dependencies
+              run: uv sync --all-extras --all-groups --frozen
+
+            - name: setup-path
+              run: echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+
+            - name: start-capture
+              run: |
+                  mkdir -p "$RUNNER_TEMP/diagnostics/logs" "$RUNNER_TEMP/diagnostics/measure"
+                  # follow each log from its start, Compose containers only: a plain `docker run` may stream a volume
+                  (docker events --filter type=container --filter event=start --filter label=com.docker.compose.project --format '{{.Actor.ID}} {{.Actor.Attributes.name}}' |
+                      while read -r id name; do
+                          docker logs --follow --timestamps "$id" > "$RUNNER_TEMP/diagnostics/logs/$name-${id:0:12}.log" 2>&1 &
+                      done) > /dev/null 2>&1 &
+                  # the tests remove their temporary folder, so each bake measure report is copied while they run
+                  (while sleep 1; do
+                      cp "${TMPDIR:-/tmp}"/dpbox-test-*/[0-9]-*.json "$RUNNER_TEMP/diagnostics/measure/" || true
+                  done) > /dev/null 2>&1 &
+
+            - name: tests
+              timeout-minutes: 50
+              working-directory: ${{ matrix.directory || '.' }}
+              env:
+                  TEST_ARGS: ${{ matrix.args }}
+              run: |
+                  read -ra args <<< "$TEST_ARGS"
+                  uv run --frozen pytest "${args[@]}" -v --durations=0
+
+            - name: redact
+              id: redact
+              if: ${{ !cancelled() }}
+              # the logins are the repo's public throwaway ones and the tokens die with the runner; masked anyway
+              run: |
+                  find "$RUNNER_TEMP/diagnostics" -type f -exec perl -pi -e '
+                      s/[\w-]+-local-secret|rustfsadmin|eyJ[\w-]+\.[\w.-]+/***/g;
+                      s/((?:X-Amz-(?:Signature|Security-Token|Credential)|secret-?access-?key|session-?token)"?(?:=|: ?)"?)[^&",\s]+/$1***/gi
+                  ' {} +
+
+            - name: summary
+              if: ${{ !cancelled() }}
+              run: |
+                  for report in "$RUNNER_TEMP"/diagnostics/measure/*.json; do
+                      [ -e "$report" ] || continue
+                      jq -r '"### Stage \(.stage): \(.total_peak_bytes / 1e7 | round / 100) GB of the \(.budget_bytes / 1e9) GB budget\n\n| Container | Peak memory (MB) |\n| --- | ---: |",
+                          (.containers | to_entries[] | "| \(.key) | \(.value / 1e6 | floor) |"),
+                          "| **Total peak** | **\(.total_peak_bytes / 1e6 | floor)** |\n\n\(.duration_seconds) s, longest gap between samples \(.longest_gap_seconds) s.\n"' \
+                          "$report" >> "$GITHUB_STEP_SUMMARY"
+                  done
+
+            - name: upload-diagnostics
+              if: ${{ !cancelled() && steps.redact.outcome == 'success' }}
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: diagnostics-${{ matrix.name }}
+                  path: ${{ runner.temp }}/diagnostics
+                  retention-days: 7
+                  overwrite: true
+                  if-no-files-found: ignore

@@ -1,0 +1,99 @@
+# managed by bakefile; run `bake mc view <path>` to see what you may edit
+name: cd
+
+on:
+    push:
+        branches:
+            - main
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: cd-caller-${{ github.ref }}
+    cancel-in-progress: false
+    queue: max # every merge's run waits its turn, so none drops its checks
+
+jobs:
+    # ====================================================
+    # Versioning
+    # ====================================================
+    semantic-release:
+        name: semantic-release
+        if: ${{ (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) }}
+        permissions:
+            contents: write # push the release tag and the GitHub release
+            issues: write # comment on the issues a release resolves
+            pull-requests: write # comment on the pull requests a release includes
+        uses: wislertt/zerv/.github/workflows/shared-semantic-release.yml@7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7
+        with:
+            allowed_workflow_dispatch_branches: '["main"]'
+            fail_on_invalid_workflow_dispatch_ref: true
+
+    zerv-versioning:
+        name: zerv-versioning
+        needs: semantic-release
+        if: ${{ needs.semantic-release.outputs.new_release_version != '' }}
+        uses: wislertt/zerv/.github/workflows/shared-zerv-versioning.yml@7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7
+
+    create-version-prefix-tags:
+        name: create-version-prefix-tags
+        needs: [semantic-release, zerv-versioning]
+        if: ${{ needs.semantic-release.outputs.new_release_published == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) }}
+        permissions:
+            contents: write # push the version prefix tags
+        uses: wislertt/zerv/.github/workflows/shared-create-tags.yml@7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7
+        with:
+            tags: >-
+                [
+                  "${{ fromJson(needs.zerv-versioning.outputs.versions).v_major }}",
+                  "${{ fromJson(needs.zerv-versioning.outputs.versions).v_major_minor }}"
+                ]
+
+    # additional jobs
+
+    # ====================================================
+    # Checks
+    # ====================================================
+    test:
+        uses: $/.github/workflows/test.yml
+
+    lint:
+        uses: $/.github/workflows/lint.yml
+
+    foreach-lint:
+        uses: $/.github/workflows/foreach-lint.yml
+
+    foreach-test:
+        uses: $/.github/workflows/foreach-test.yml
+
+    e2e:
+        uses: $/.github/workflows/e2e.yml
+
+    # additional jobs
+
+    # ====================================================
+    # Deployment with environment
+    # ====================================================
+    logical-date:
+        uses: $/.github/workflows/logical-date.yml
+
+    deploy:
+        needs: logical-date
+        # workflow_dispatch can name any branch; only main deploys
+        if: ${{ github.ref == 'refs/heads/main' }}
+        strategy:
+            fail-fast: false
+            matrix:
+                env: [d, n, p]
+        permissions:
+            contents: write # the lock jobs push and delete the lock branch and the publish job pushes gh-pages
+        uses: $/.github/workflows/deploy-env.yml
+        with:
+            env: ${{ matrix.env }}
+            logical_date: ${{ needs.logical-date.outputs.logical_date }}
+            lock_owner: ${{ github.sha }}
+            release_lock: true
+
+    # additional jobs

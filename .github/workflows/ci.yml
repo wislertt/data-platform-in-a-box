@@ -1,0 +1,126 @@
+# managed by bakefile; run `bake mc view <path>` to see what you may edit
+name: ci
+
+on:
+    pull_request:
+        types: [opened, synchronize, reopened]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ci-caller-${{ github.event.pull_request.number || github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    # ====================================================
+    # Versioning
+    # ====================================================
+    check-pre-release:
+        name: check-pre-release
+        permissions:
+            contents: read
+            pull-requests: read # read the pre-release label of the pull request
+        uses: wislertt/zerv/.github/workflows/shared-check-pr-label-and-branch.yml@7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7
+        with:
+            target_label: "pre-release"
+            # a run without a pull request, such as a manual one, has no labels
+            labels: ${{ !github.event.pull_request && '[]' || '' }}
+            branch_prefixes: '["release/", "beta/"]'
+            branch_names: '["develop"]'
+
+    zerv-versioning:
+        name: zerv-versioning
+        needs: check-pre-release
+        uses: wislertt/zerv/.github/workflows/shared-zerv-versioning.yml@7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7
+        with:
+            schema: >-
+                ${{ (needs.check-pre-release.outputs.is_valid == 'true'
+                && 'standard-base-prerelease-post')
+                || 'standard-base-prerelease-post-dev' }}
+
+    tag-pre-release:
+        name: tag-pre-release
+        needs: [zerv-versioning, check-pre-release]
+        if: ${{ github.event_name != 'workflow_dispatch' && needs.check-pre-release.outputs.is_valid == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) }}
+        permissions:
+            contents: write # push the pre-release tag
+        uses: wislertt/zerv/.github/workflows/shared-create-tags.yml@7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7
+        with:
+            tags: '["${{ fromJson(needs.zerv-versioning.outputs.versions).v_semver }}"]'
+
+    # additional jobs
+
+    # ====================================================
+    # Checks
+    # ====================================================
+    test:
+        uses: $/.github/workflows/test.yml
+
+    lint:
+        uses: $/.github/workflows/lint.yml
+
+    foreach-lint:
+        uses: $/.github/workflows/foreach-lint.yml
+
+    foreach-test:
+        uses: $/.github/workflows/foreach-test.yml
+
+    e2e:
+        uses: $/.github/workflows/e2e.yml
+
+    # additional jobs
+
+    # ====================================================
+    # Deployment with environment
+    # ====================================================
+    check-deploy-env-labels:
+        name: check-deploy-env-labels
+        permissions:
+            contents: read
+            pull-requests: read # read the deploy-* labels of the pull request
+        uses: wislertt/zerv/.github/workflows/shared-check-pr-labels-with-prefix.yml@7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7
+        with:
+            prefix: "deploy-"
+            # a run without a pull request, such as a manual one, has no labels
+            labels: ${{ !github.event.pull_request && '[]' || '' }}
+
+    logical-date:
+        uses: $/.github/workflows/logical-date.yml
+
+    deploy-d:
+        needs: [check-deploy-env-labels, logical-date]
+        if: ${{ fromJson(needs.check-deploy-env-labels.outputs.labels)['deploy-d'] != null }}
+        permissions:
+            contents: write # the lock job pushes the lock branch and the publish job pushes gh-pages
+        uses: $/.github/workflows/deploy-env.yml
+        with:
+            env: d
+            logical_date: ${{ needs.logical-date.outputs.logical_date }}
+            lock_owner: refs/pull/${{ github.event.pull_request.number }}/merge
+
+    deploy-n:
+        needs: [check-deploy-env-labels, logical-date]
+        if: ${{ fromJson(needs.check-deploy-env-labels.outputs.labels)['deploy-n'] != null }}
+        permissions:
+            contents: write # the lock job pushes the lock branch and the publish job pushes gh-pages
+        uses: $/.github/workflows/deploy-env.yml
+        with:
+            env: n
+            logical_date: ${{ needs.logical-date.outputs.logical_date }}
+            lock_owner: refs/pull/${{ github.event.pull_request.number }}/merge
+
+    deploy-p:
+        needs: [check-deploy-env-labels, logical-date]
+        if: ${{ fromJson(needs.check-deploy-env-labels.outputs.labels)['deploy-p'] != null }}
+        permissions:
+            contents: write # the lock job pushes the lock branch and the publish job pushes gh-pages
+        uses: $/.github/workflows/deploy-env.yml
+        with:
+            env: p
+            logical_date: ${{ needs.logical-date.outputs.logical_date }}
+            lock_owner: refs/pull/${{ github.event.pull_request.number }}/merge
+            require_approval: true
+
+    # additional jobs

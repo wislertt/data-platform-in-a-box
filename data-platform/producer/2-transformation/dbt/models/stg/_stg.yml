@@ -1,0 +1,229 @@
+version: 2
+
+models:
+    - name: stg__payment
+      description: One row per payment, one attempt to pay a merchant with a card.
+      config:
+          contract: { enforced: true }
+          meta: { owner: producer }
+      columns:
+          - name: payment_id
+            data_type: varchar
+            description: "The payment's id."
+            data_tests: [unique, not_null]
+          - name: card_id
+            data_type: varchar
+            description: "The card paid with."
+            data_tests: [not_null]
+          - name: merchant_id
+            data_type: varchar
+            description: "The merchant paid."
+            data_tests: [not_null]
+          - name: amount
+            data_type: decimal(12, 2)
+            description: "The amount, in the payment's currency."
+            data_tests: [not_null]
+          - name: currency
+            data_type: varchar
+            description: "The ISO 4217 code of the amount."
+            data_tests:
+                [not_null, { accepted_values: { arguments: { values: [EUR, USD, GBP, CHF, JPY] } } }]
+          - name: status
+            data_type: varchar
+            description: "Whether the payment was approved."
+            data_tests: [not_null, { accepted_values: { arguments: { values: [approved, declined] } } }]
+          - name: decline_reason
+            data_type: varchar
+            description: "Why it was declined, null when approved."
+            data_tests:
+                [{ accepted_values: { arguments: { values: [card_blocked, insufficient_funds] } } }]
+          - name: created_at
+            data_type: &timestamptz "{{ 'timestamp(6) with time zone' if target.type == 'trino' else 'timestamp with time zone' }}"
+            description: "When the source created it, in UTC."
+            data_tests: [not_null]
+          - name: updated_at
+            data_type: *timestamptz
+            description: "When the source last changed it, in UTC."
+            data_tests: [not_null]
+          - name: _logical_date
+            data_type: date
+            description: "The UTC day the payment was created."
+            data_tests: [not_null]
+          - name: _loaded_at
+            data_type: *timestamptz
+            description: "The `--loaded-at` of the run that built the row."
+            data_tests: [not_null]
+          - name: _source
+            data_type: varchar
+            description: "The model that wrote the row."
+            data_tests: [not_null]
+
+    - name: stg__card
+      description: One row per version of a card.
+      config:
+          contract: { enforced: true }
+          meta: { owner: producer }
+      data_tests:
+          - unique_together:
+                arguments: { columns: [card_id, updated_at] }
+      columns:
+          - name: card_id
+            data_type: varchar
+            description: "The card's id."
+            data_tests: [not_null]
+          - name: customer_id
+            data_type: varchar
+            description: "The customer who holds the card."
+            data_tests: [not_null]
+          - name: brand
+            data_type: varchar
+            description: "The card network."
+            data_tests: [not_null, { accepted_values: { arguments: { values: [visa, mastercard] } } }]
+          - name: last4
+            data_type: varchar
+            description: "The last four digits of the card number."
+            data_tests: [not_null]
+          - name: status
+            data_type: varchar
+            description: "Whether the card can pay."
+            data_tests: [not_null, { accepted_values: { arguments: { values: [active, blocked] } } }]
+          - name: created_at
+            data_type: *timestamptz
+            description: "When the source created it, in UTC."
+            data_tests: [not_null]
+          - name: updated_at
+            data_type: *timestamptz
+            description: "When the source last changed it, in UTC."
+            data_tests: [not_null]
+          - name: _logical_date
+            data_type: date
+            description: "The first logical date whose copy held this version."
+            data_tests: [not_null]
+          - name: _loaded_at
+            data_type: *timestamptz
+            description: "The `--loaded-at` of the run that built the row."
+            data_tests: [not_null]
+          - name: _source
+            data_type: varchar
+            description: "The model that wrote the row."
+            data_tests: [not_null]
+
+    - name: stg__merchant
+      description: One row per version of a merchant.
+      config:
+          contract: { enforced: true }
+          meta: { owner: producer }
+      data_tests:
+          - unique_together:
+                arguments: { columns: [merchant_id, updated_at] }
+      columns:
+          - name: merchant_id
+            data_type: varchar
+            description: "The merchant's id."
+            data_tests: [not_null]
+          - name: name
+            data_type: varchar
+            description: "The merchant's trading name."
+            data_tests: [not_null]
+          - name: risk_category
+            data_type: varchar
+            description: "How risky the merchant is."
+            data_tests: [not_null, { accepted_values: { arguments: { values: [low, medium, high] } } }]
+          - name: country_code
+            data_type: varchar
+            description: "The merchant's country."
+            data_tests: [not_null]
+          - name: tz
+            data_type: varchar
+            description: "The merchant's time zone."
+            data_tests: [not_null]
+          - name: created_at
+            data_type: *timestamptz
+            description: "When the source created it, in UTC."
+            data_tests: [not_null]
+          - name: updated_at
+            data_type: *timestamptz
+            description: "When the source last changed it, in UTC."
+            data_tests: [not_null]
+          - name: _logical_date
+            data_type: date
+            description: "The first logical date whose copy held this version."
+            data_tests: [not_null]
+          - name: _loaded_at
+            data_type: *timestamptz
+            description: "The `--loaded-at` of the run that built the row."
+            data_tests: [not_null]
+          - name: _source
+            data_type: varchar
+            description: "The model that wrote the row."
+            data_tests: [not_null]
+
+    - name: stg__fx_rate
+      description: The rate each logical date uses for each currency.
+      config:
+          contract: { enforced: true }
+          meta: { owner: producer }
+      data_tests:
+          - unique_together:
+                arguments: { columns: [_logical_date, currency] }
+      columns:
+          - name: currency
+            data_type: varchar
+            description: "The ISO 4217 code."
+            data_tests:
+                [not_null, { accepted_values: { arguments: { values: [EUR, USD, GBP, CHF, JPY] } } }]
+          - name: units_per_eur
+            data_type: decimal(18, 8)
+            description: "Units of the currency per one euro."
+            data_tests: [not_null]
+          - name: rate_date
+            data_type: date
+            description: "The ECB publication date of the rate."
+            data_tests: [not_null]
+          - name: _logical_date
+            data_type: date
+            description: "The day that uses the rate."
+            data_tests: [not_null]
+          - name: _loaded_at
+            data_type: *timestamptz
+            description: "The `--loaded-at` of the run that built the row."
+            data_tests: [not_null]
+          - name: _source
+            data_type: varchar
+            description: "The model that wrote the row."
+            data_tests: [not_null]
+
+unit_tests:
+    - name: the_latest_rate_on_or_before_the_day_is_used
+      description: A Saturday takes Friday's rate, and a rate dated after the day is never chosen.
+      model: stg__fx_rate
+      given:
+          - input: source('raw', 'ecb_fx_rates')
+            rows:
+                - {
+                      _logical_date: "2026-01-03",
+                      currency: USD,
+                      rate_date: "2025-12-31",
+                      units_per_eur: 1.175,
+                  }
+                - {
+                      _logical_date: "2026-01-03",
+                      currency: USD,
+                      rate_date: "2026-01-02",
+                      units_per_eur: 1.1721,
+                  }
+                - {
+                      _logical_date: "2026-01-03",
+                      currency: USD,
+                      rate_date: "2026-01-05",
+                      units_per_eur: 1.1664,
+                  }
+      expect:
+          rows:
+              - {
+                    _logical_date: "2026-01-03",
+                    currency: USD,
+                    rate_date: "2026-01-02",
+                    units_per_eur: 1.1721,
+                }
+              - { _logical_date: "2026-01-03", currency: EUR, rate_date: "2026-01-02", units_per_eur: 1 }

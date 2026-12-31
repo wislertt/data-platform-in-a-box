@@ -1,0 +1,37 @@
+version: 2
+
+models:
+    - name: dim__toy_card
+      description: One row per version of a toy card, with when it applied.
+      config:
+          contract: { enforced: true }
+          meta: { owner: producer }
+      columns:
+          - name: card_sk
+            data_type: varchar
+            description: "The key of one version of a card."
+            data_tests: [not_null, unique]
+          - name: card_id
+            data_type: varchar
+            description: "The card's id."
+          - name: status
+            data_type: varchar
+            description: "Whether the card can pay."
+          - name: valid_from
+            data_type: &timestamptz "{{ 'timestamp(6) with time zone' if target.type == 'trino' else 'timestamp with time zone' }}"
+            description: "When this version starts to apply."
+          - name: valid_to
+            data_type: *timestamptz
+            description: "When the next version starts to apply, null for the current one."
+          - name: is_current
+            data_type: boolean
+            description: "Whether this is the latest version."
+          - name: _logical_date
+            data_type: date
+            description: "The UTC day of `valid_from`."
+          - name: _loaded_at
+            data_type: *timestamptz
+            description: "The `loaded_at` of the run that built the row."
+          - name: _source
+            data_type: varchar
+            description: "The model that wrote the row."

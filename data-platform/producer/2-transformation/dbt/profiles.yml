@@ -1,0 +1,20 @@
+payments:
+    target: fixture
+    outputs:
+        fixture:
+            type: duckdb
+            # the catalog is named after the file
+            path: "{{ env_var('DBT_DUCKDB_PATH', 'pay.duckdb') }}"
+            schema: main
+            settings:
+                TimeZone: UTC
+        trino:
+            type: trino
+            method: none
+            user: sa-dbt
+            host: "{{ env_var('DBT_TRINO_HOST', '127.0.0.1') }}"
+            port: "{{ env_var('DBT_TRINO_PORT', '8080') | int }}"
+            database: pay
+            schema: int
+            http_scheme: http
+            timezone: UTC

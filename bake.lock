@@ -1,0 +1,146 @@
+version = 1
+revision = 1
+
+[managed-content.".github/renovate.json5"]
+template = "bakelib.spaces.misc:renovate.json5"
+hash = "sha256:16899a8e660b2ab7b9d1d68bb6293ccfa8c80b100df39dddce1e132daa205a38"
+editable.extends = "    extends: [\"config:recommended\", \"abandonments:recommended\", \"schedule:weekly\"],\n"
+editable.repo = "    baseBranchPatterns: [\"develop\"],\n    // `bake update` owns Python, tool and action versions, and bake rewrites its managed workflows\n    enabledManagers: [\"custom.regex\", \"github-actions\"],\n    customManagers: [\n        {\n            customType: \"regex\",\n            description: \"Each component leaf's pinned images, as name:tag@digest\",\n            managerFilePatterns: [\"/(^|/)images\\\\.yaml$/\"],\n            matchStrings: [\n                \"(?<depName>[a-z0-9][a-z0-9._/-]*):(?<currentValue>[\\\\w.-]+)@(?<currentDigest>sha256:[a-f0-9]{64})\",\n            ],\n            datasourceTemplate: \"docker\",\n        },\n    ],\n    packageRules: [\n        {\n            description: \"From workflows, only the pinned runner label\",\n            matchManagers: [\"github-actions\"],\n            enabled: false,\n        },\n        {\n            matchManagers: [\"github-actions\"],\n            matchDatasources: [\"github-runners\"],\n            enabled: true,\n        },\n        {\n            description: \"Every pinned image in one weekly PR\",\n            matchManagers: [\"custom.regex\"],\n            groupName: \"pinned images\",\n        },\n        {\n            description: \"A new minor or major can break the proven version matrix, so it waits for a tick on the Dependency Dashboard\",\n            matchManagers: [\"custom.regex\"],\n            matchUpdateTypes: [\"minor\", \"major\"],\n            dependencyDashboardApproval: true,\n        },\n    ],\n"
+
+[managed-content.".github/settings.yml"]
+template = "bakelib.spaces.github_settings:github-settings.yml"
+hash = "sha256:c9c102823fbdd7c6073ed929dfabe30067f3cc9e503da2589c11a922ef6ffe28"
+editable.labels = "    - name: \"deploy-d\"\n      color: \"0E8A16\"\n      description: \"Deploy this PR's site to d on GitHub Pages\"\n    - name: \"deploy-n\"\n      color: \"1D76DB\"\n      description: \"Deploy this PR's site to n on GitHub Pages\"\n    - name: \"deploy-p\"\n      color: \"B60205\"\n      description: \"Deploy this PR's site to p on GitHub Pages (needs approval)\"\n"
+
+[managed-content.".github/workflows/cd.yml"]
+template = "bakelib.spaces.github_actions:cd.yml"
+hash = "sha256:4eba5e8a1f7e148424f065a881af1a3d068057d460e4fc6edb50e30f4d8609a0"
+editable.pin_create_version_prefix_tags_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
+editable.pin_semantic_release_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
+editable.pin_zerv_versioning_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
+
+[managed-content.".github/workflows/ci.yml"]
+template = "bakelib.spaces.github_actions:ci.yml"
+hash = "sha256:fdeaeb1248a25b3b3b41bddb8101292439505b0a8872fd28d562fc3874a37316"
+editable.pin_check_deploy_env_labels_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
+editable.pin_check_pre_release_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
+editable.pin_tag_pre_release_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
+editable.pin_zerv_versioning_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
+
+[managed-content.".github/workflows/lint.yml"]
+template = "bakelib.spaces.github_actions:lint.yml"
+hash = "sha256:33ac0182d986d22684a06265e390a3ab2b9f987e4074604c4d0c49bba8851fa3"
+
+[managed-content.".github/workflows/security.yml"]
+template = "bakelib.spaces.github_actions:security.yml"
+hash = "sha256:1339769f73ccc9efab354e139446950ca1d083b9ec9499e779b577a0d88a7cb3"
+
+[managed-content.".github/workflows/semantic-pull-request.yml"]
+template = "bakelib.spaces.github_actions:semantic-pull-request.yml"
+hash = "sha256:9377b70f41d3f50a82aff94246f213aa475e82233180c08469f42c356b08737b"
+
+[managed-content.".github/workflows/test.yml"]
+template = "bakelib.spaces.github_actions:test.yml"
+hash = "sha256:dde30720d2e9a3281789373d47932f174afdec623724826a446ad11263960fe1"
+editable.python_versions = "['3.15']"
+editable.test_os = "ubuntu-latest"
+
+[managed-content.".gitignore"]
+template = "bakelib.spaces.base:gitignore"
+hash = "sha256:0b6c580bd3c11e3c1a274fee03b4cad561cf458f877bcd059a485ead789193c5"
+editable.repo = ".aws/\n.cache/\n.jars/\n.state/\n"
+
+[managed-content.".pre-commit-config.yaml"]
+template = "bakelib.spaces.git_hooks:pre-commit-config.yaml"
+hash = "sha256:b18c2738721333cb269ac348d0fe22c73e15d2c121b500bdf98fc81cf3af6d0e"
+editable.pin_gitleaks_gitleaks = "v8.30.1"
+
+[managed-content.".releaserc.mjs"]
+template = "bakelib.spaces.github_actions:releaserc.mjs"
+hash = "sha256:9a4643861d23438d8a496bb800a588ff58a277cd3f39a8d4af34febf978f8607"
+
+[managed-content.".tracker/active/.gitkeep"]
+template = "bakelib.factories:gitkeep"
+hash = "sha256:7f3c74ca250ec46efbe027be47329fbe020db13957b4553ae29e7ef090598b46"
+
+[managed-content.".tracker/archive/.gitkeep"]
+template = "bakelib.factories:gitkeep"
+hash = "sha256:7f3c74ca250ec46efbe027be47329fbe020db13957b4553ae29e7ef090598b46"
+
+[managed-content.".tracker/backlog/.gitkeep"]
+template = "bakelib.factories:gitkeep"
+hash = "sha256:7f3c74ca250ec46efbe027be47329fbe020db13957b4553ae29e7ef090598b46"
+
+[managed-content.".tracker/state/retro/.gitkeep"]
+template = "bakelib.factories:gitkeep"
+hash = "sha256:7f3c74ca250ec46efbe027be47329fbe020db13957b4553ae29e7ef090598b46"
+
+[managed-content.".worktreeinclude"]
+template = "bakelib.spaces.base:worktreeinclude"
+hash = "sha256:5c58478e10a3ad2043265fc82e6100f1d0d2f1a179206983e90bfc7fd5c7f546"
+
+[managed-content."AGENTS.md"]
+template = "bakelib.factories:agents.md"
+hash = "sha256:94b6277ac2548b56f431b0bae04dfc5d9e7bd6fd5d404a729c15d801c4861ff3"
+editable.intro = "A batch and streaming data platform for payments that runs in local Docker and free GitHub Actions. The environments are `d`, `n` and `p` (not dev, staging, prod), chosen by `ENV`, which defaults to `d`.\n"
+editable.pointers = "- Read `docs/reference/architecture.md` before adding or changing a component, stage, bucket, table, topic or CI job.\n- Read `docs/reference/roadmap.md` before writing the spec of a phase.\n- Read `.tracker/backlog/platform-plan/p0/spec.md` before writing the spec of a P0 PR.\n- Read `docs/reference/bake.md` before editing a `bakefile.py` or a managed file.\n"
+editable.rules = "- Branch features from `develop` and open the PR against it at once; only milestone squash merges reach `main`.\n- Pass the logical date into a job as input; never read the wall clock in pipeline logic.\n- Reach a component only through its standard protocol (S3, Iceberg REST, Kafka, JDBC, OTLP); put product-specific calls in that component's adapter.\n- Name every bucket, namespace, table and export with a data prefix: `raw`, `int`, `stg`, `fact`, `dim` or `mart`, and `log` or `exp` outside the catalog.\n- Before you open a pull request, also run `bake foreach test`. It runs every leaf's tests and needs Docker running.\n"
+
+[managed-content."CODING_STANDARDS.md"]
+template = "bakelib.factories:coding-standards.md"
+hash = "sha256:d85f15fe3a4bc3060c03218baadb8a21670e91904cb893840c9831fd1926066f"
+editable.body = "Write here the judgement calls a review applies: each as the rule, one line of reason, and a bad and good pair where one helps.\n\n## Commands\n\n- A command that starts something stops only what it started, also when it fails. To debug a failed run, start it yourself first (`bake up`), and the command leaves it running.\n\n## TODOs\n\n- A `TODO` for work a planned PR does names the PR in its text, with no fields: `TODO: PR 07 replaces this stub with a Spark job`, not `TODO(P0 PR 07): replace this stub`.\n"
+
+[managed-content."CONTRIBUTING.md"]
+template = "bakelib.factories:contributing.md"
+hash = "sha256:5307912d271e97f915234202fa0a641ed30b6588b3f39bb9e8af872226321aa9"
+editable.repo = "- `README.md`: what the platform is.\n- `docs/reference/architecture.md`: how the platform is built, and which phase or PR builds each part.\n- `docs/adr/`: the decisions that are hard to reverse, with their reasons.\n- `GLOSSARY.md`: the domain terms.\n- `AGENTS.md` › Rules: the repo's rules, including the leaf tests to run before a pull request.\n- `tests/e2e/`: the e2e test, which `bake test` skips. With Docker running, run it with `uv run pytest tests/e2e`. It runs `bake e2e` for two logical dates and a rerun in a Compose project of its own, and leaves the built page in `data-platform/consumer/site/build/<compose project>/`.\n"
+
+[managed-content."GLOSSARY-MAP.md"]
+template = "bakelib.factories:glossary-map.md"
+hash = "sha256:648d006bf657454c83c9f8d51f41072b833efadf8e28c84c3b632bfcdf2c9252"
+
+[managed-content."docs/adr/.gitkeep"]
+template = "bakelib.factories:gitkeep"
+hash = "sha256:7f3c74ca250ec46efbe027be47329fbe020db13957b4553ae29e7ef090598b46"
+
+[managed-content."docs/agents/debrief.md"]
+template = "bakelib.factories:debrief.md"
+hash = "sha256:5ab825c24e5e3394350f86faec9d2135186cbf96a88068f881be7b2a7eb8c87c"
+
+[managed-content."docs/agents/domain.md"]
+template = "bakelib.factories:domain.md"
+hash = "sha256:1744129badaab7f2373e7c33fa7da2689dfbad57b74c27dbe4e545e96908b3f2"
+
+[managed-content."docs/agents/issue-tracker.md"]
+template = "bakelib.factories.tracker:local-markdown-issue-tracker.md"
+hash = "sha256:200ab12d0226b8c8a472ad19c4c0facd732516b85eac908fd0cb8cacf256fa20"
+
+[managed-content."docs/agents/pstack/LICENSE.md"]
+template = "bakelib.factories:pstack-license.md"
+hash = "sha256:66286273b197099858f560104bb365e0c6e1ce989115f8a01832feace035b70e"
+
+[managed-content."docs/agents/pstack/comment-sicko.md"]
+template = "bakelib.factories:comment-sicko.md"
+hash = "sha256:f39849de0a2f20c482e56c17f46ee17ba94bd831ce42da214a2bbfe524cb1edb"
+
+[managed-content."docs/agents/pstack/unslop.md"]
+template = "bakelib.factories:unslop.md"
+hash = "sha256:1d7cb7ab244a1f73bd4d8a1478e85658d87ae7d6ea8bb2517994c17711684b1f"
+
+[managed-content."docs/agents/steering.md"]
+template = "bakelib.factories:steering.md"
+hash = "sha256:89d8807ae30716d82bf1bf0b4e144f79ab01f7102bc3388062ecdf177442fdd7"
+editable.repo = "| File                                        | Load    | Read by            | Edit when                  |\n| ------------------------------------------- | ------- | ------------------ | -------------------------- |\n| `README.md`                                 | pointed | Explore            | Navigation, Stale steering |\n| `docs/reference/architecture.md`            | pointed | Explore, Implement | Navigation, Stale steering |\n| `docs/reference/bake.md`                    | pointed | Implement          | Navigation, Stale steering |\n| `docs/reference/roadmap.md`                 | pointed | Explore, Implement | Navigation, Stale steering |\n| `.tracker/backlog/platform-plan/p0/spec.md` | pointed | Explore, Implement | Navigation, Stale steering |\n\nThe one exception to \"nothing outside it links into it\": the P0 spec, which `AGENTS.md` points to.\n"
+
+[managed-content."docs/agents/triage-labels.md"]
+template = "bakelib.factories.tracker:local-markdown-triage-labels.md"
+hash = "sha256:f3f19cb3adcfd8c31c24b0372b4ce9d5da92cee289b7ed8b9164000c02fcd554"
+
+[managed-content."docs/reference/.gitkeep"]
+template = "bakelib.factories:gitkeep"
+hash = "sha256:7f3c74ca250ec46efbe027be47329fbe020db13957b4553ae29e7ef090598b46"
+
+[managed-content."oxfmt.config.ts"]
+template = "bakelib.spaces.base:oxfmt-config.ts"
+hash = "sha256:c3d0dac7c08a570c3167e70186e3276b2587b6a3ced5f794c1efc33d93ffbba3"

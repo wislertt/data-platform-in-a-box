@@ -1,0 +1,4 @@
+# Polaris's images by tag and digest; each component leaf pins only the images it starts.
+images:
+    polaris: apache/polaris:1.9.1@sha256:f2a9a03f4e6ef40045c629bbd0d83d404f638e5900759438f5f4b6711a93d61c
+    polaris-admin-tool: apache/polaris-admin-tool:1.9.1@sha256:813fddcd6e335e31e754d50fd47c3a3fb3e7fbbd20f015556a45990152c57e56

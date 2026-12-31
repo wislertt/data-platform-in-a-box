@@ -1,0 +1,52 @@
+---
+import { EXPORT_NAME, readPayments } from "../payments.ts"
+import { s3FromEnv } from "../s3.ts"
+
+const expBucket = process.env.EXP_BUCKET
+if (!expBucket) {
+    throw new Error("EXP_BUCKET is not set")
+}
+const payments = await readPayments(`s3://${expBucket}/${EXPORT_NAME}`, s3FromEnv())
+---
+
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <link rel="icon" type="image/svg+xml" href={`${import.meta.env.BASE_URL}favicon.svg`} />
+        <title>Payments</title>
+    </head>
+    <body>
+        <main>
+            <h1>Payments</h1>
+            <p>The payments are synthetic. EUR amounts use ECB reference rates, for information only.</p>
+            <p>Last logical date: <strong data-testid="last-logical-date">{payments.lastLogicalDate}</strong></p>
+            <p>Payments: <strong data-testid="total-payments">{payments.totalPayments}</strong></p>
+            <p>Total in EUR: <strong data-testid="total-amount-eur">{payments.totalAmountEur}</strong></p>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Merchant risk category</th>
+                        <th>Payments</th>
+                        <th>EUR</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {payments.rows.map((row) => (
+                        <tr
+                            data-testid={`risk-${row.paymentDate}-${row.riskCategory}`}
+                            data-payment-count={row.paymentCount}
+                            data-amount-eur={row.amountEur}
+                        >
+                            <td>{row.paymentDate}</td>
+                            <td>{row.riskCategory}</td>
+                            <td>{row.paymentCount}</td>
+                            <td>{row.amountEur}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </main>
+    </body>
+</html>
