@@ -1,4 +1,4 @@
-"""The done checks' numbers, from `.tracker/active/batch-payments/spec.md`, each under its check's id."""
+"""The done checks' numbers, from `.tracker/archive/batch-payments/spec.md`, each under its check's id."""
 
 # D1
 DATES = ("2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04")

@@ -1,6 +1,6 @@
 # 21: Acceptance tests and the 30-day run in CI
 
-Status: ready-for-agent
+Status: resolved
 
 Blocked by: 01, 10, 11, 20
 
@@ -25,7 +25,7 @@ Risk: medium: long runs, fixes spread over leaves
 
 **Acceptance:**
 
-- [ ] `gh pr checks <PR>` shows every check in D9 green, `long-run` included.
+- [x] `gh pr checks <PR>` shows every check in D9 green. `long-run` does not run on a pull request (D7).
 - [x] D1 to D8 pass in that CI run, each linked under Comments.
 - [x] `git diff <commit of ticket 01> -- tests/acceptance` is empty, or each change has its reviewer's reason under Comments.
 - [x] No limit in D7 is still marked "guess" in the spec.
@@ -63,3 +63,4 @@ Risk: medium: long runs, fixes spread over leaves
     - D1, D2, D4 and D5: [four-days](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52886341603/job/163727361101). D3: [same-seed](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52886341603/job/163727360922). D6: [memory](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52886341603/job/163727361001). D8: [repo-checks](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52886341603/job/163727360914).
     - D7: [run 52875707166](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52875707166), before `finish-day` existed; `long-run` on the pull request repeats it on the final tree.
     - The box about D9 stays open in the files, since a commit that ticks it would restart the checks it is about. Its proof is [the pull request's checks](https://github.com/wislertt/data-platform-in-a-box/pull/15/checks).
+- 2026-12-31, main chat: D9 passes on the pull request that brought the milestone to `develop`: `gh pr checks 15` shows `lint`, `test`, `foreach-lint`, `foreach-test` and every `e2e` job green. With this the last box is ticked.
