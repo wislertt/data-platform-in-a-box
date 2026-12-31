@@ -1,0 +1,99 @@
+name: long-run
+
+# its own triggers, outside ci.yml: the 30 days take hours and run only when they change
+on:
+    pull_request:
+        paths:
+            - tests/acceptance/long/**
+            - .github/workflows/long-run.yml
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: long-run-${{ github.event.pull_request.number || github.ref }}
+    cancel-in-progress: true
+
+defaults:
+    run:
+        shell: bash
+
+jobs:
+    long-run:
+        name: long-run
+        runs-on: ubuntu-24.04-arm
+        timeout-minutes: 240
+        env:
+            IMAGE_REGISTRY: ""
+        steps:
+            - name: checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: setup-mise
+              uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+
+            - name: install-dependencies
+              run: uv sync --all-extras --all-groups --frozen
+
+            - name: setup-path
+              run: echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+
+            - name: start-capture
+              run: |
+                  mkdir -p "$RUNNER_TEMP/diagnostics/logs" "$RUNNER_TEMP/diagnostics/measure"
+                  # follow each log from its start, Compose containers only: a plain `docker run` may stream a volume
+                  (docker events --filter type=container --filter event=start --filter label=com.docker.compose.project --format '{{.Actor.ID}} {{.Actor.Attributes.name}}' |
+                      while read -r id name; do
+                          docker logs --follow --timestamps "$id" > "$RUNNER_TEMP/diagnostics/logs/$name-${id:0:12}.log" 2>&1 &
+                      done) > /dev/null 2>&1 &
+                  # the tests remove their temporary folder, so each bake measure report is copied while they run
+                  (while sleep 1; do
+                      cp "${TMPDIR:-/tmp}"/dpbox-test-*/[0-9]-*.json "$RUNNER_TEMP/diagnostics/measure/" || true
+                  done) > /dev/null 2>&1 &
+
+            - name: tests
+              timeout-minutes: 225
+              run: pytest tests/acceptance/long -v --durations=0
+
+            - name: redact
+              id: redact
+              if: ${{ !cancelled() }}
+              # the logins are the repo's public throwaway ones and the tokens die with the runner; masked anyway
+              run: |
+                  find "$RUNNER_TEMP/diagnostics" -type f -exec perl -pi -e '
+                      s/[\w-]+-local-secret|rustfsadmin|eyJ[\w-]+\.[\w.-]+/***/g;
+                      s/((?:X-Amz-(?:Signature|Security-Token|Credential)|secret-?access-?key|session-?token)"?(?:=|: ?)"?)[^&",\s]+/$1***/gi
+                  ' {} +
+
+            - name: summary
+              if: ${{ !cancelled() }}
+              run: |
+                  days=tests/acceptance/long/build/days.jsonl
+                  [ -e "$days" ] || exit 0
+                  {
+                      printf '| Logical date | Seconds | State archive (MB) |\n| --- | ---: | ---: |\n'
+                      jq -r '"| \(.logical_date) | \(.seconds | round) | \(if .archive_bytes then .archive_bytes / 1e6 | round else "-" end) |"' "$days"
+                  } >> "$GITHUB_STEP_SUMMARY"
+
+            - name: upload-days
+              if: ${{ !cancelled() }}
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: days
+                  path: tests/acceptance/long/build/days.jsonl
+                  retention-days: 30
+                  overwrite: true
+                  if-no-files-found: error
+
+            - name: upload-diagnostics
+              if: ${{ !cancelled() && steps.redact.outcome == 'success' }}
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: diagnostics-long-run
+                  path: ${{ runner.temp }}/diagnostics
+                  retention-days: 7
+                  overwrite: true
+                  if-no-files-found: ignore

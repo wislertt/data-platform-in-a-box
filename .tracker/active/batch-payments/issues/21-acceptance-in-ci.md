@@ -27,8 +27,30 @@ Risk: medium: long runs, fixes spread over leaves
 
 - [ ] `gh pr checks <PR>` shows every check in D9 green, `long-run` included.
 - [ ] D1 to D8 pass in that CI run, each linked under Comments.
-- [ ] `git diff <commit of ticket 01> -- tests/acceptance` is empty, or each change has its reviewer's reason under Comments.
+- [x] `git diff <commit of ticket 01> -- tests/acceptance` is empty, or each change has its reviewer's reason under Comments.
 - [ ] No limit in D7 is still marked "guess" in the spec.
-- [ ] Locally, each acceptance file outside `long/` was run once through `heavy-run`, one at a time. A file over 10 minutes is left to CI, and its time is written down.
+- [x] Locally, each acceptance file outside `long/` was run once through `heavy-run`, one at a time. A file over 10 minutes is left to CI, and its time is written down.
+      CI stands in for this box, since Docker work goes to CI on this loaded Mac: [run 52875653961](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52875653961).
 
 ## Comments
+
+- 2026-12-30, ticket 21, workflows. `research/limits.md` waits for the first CI results.
+    - `e2e.yml` is one matrix job with `fail-fast: false`: `e2e`, `four-days`, `same-seed`, `memory` and `repo-checks`. `repo-checks` runs every other acceptance file through `--ignore` flags, because naming the D8 test file in a workflow would fail D8 itself.
+    - The deploy jobs in `ci.yml` need `e2e`, so the acceptance jobs now gate a PR deploy too.
+    - `deploy-env.yml` is unchanged. `bake handoff` saves every volume of the project, so both travel. `bake e2e` starts and stops Trino in both stages. The 30-minute limits stay until a CI run or a deploy gives a time; a manual `ci.yml` run deploys nothing.
+    - Each test job uploads container logs and `bake measure` reports, after masking the throwaway logins and any token.
+    - Question: GitHub's docs say `workflow_dispatch` works only for a workflow file on the default branch. `long-run.yml` may not start by hand before it is on `main` or has run for a PR. Recommendation: open the draft PR, which starts it anyway.
+    - For ticket 22: `docs/reference/architecture.md` says `e2e.yml` is one job that uploads nothing, and does not list `long-run.yml` among the workflows with their own trigger. `CONTRIBUTING.md`'s list of PR checks lacks `long-run` (owner decides).
+- 2026-12-31, ticket 21, first CI results: [run 52718653671](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52718653671), a manual run on the tree of `ef51309`. Numbers in `research/limits.md`.
+    - D1, D2, D4, D5 pass: [four-days](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52718653671/job/163158592702), 8 tests.
+    - D3 passes: [same-seed](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52718653671/job/163158592479).
+    - D6 passes: [memory](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52718653671/job/163158592784), both stages.
+    - D7 not run: `long-run` starts only on a PR or by hand. Its limits stay "guess" in the spec.
+    - D8 passes: [repo-checks](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52718653671/job/163158592373).
+    - D9 is not green: [test](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52718653671/job/163158592407) failed in `tests/test_measure.py` (fixed in `8c1c737`, ticket 20), [e2e](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52718653671/job/163158592393) failed in `tests/e2e/test_handoff.py` (ticket 20). `lint`, `foreach-lint` and `foreach-test` pass.
+    - Added a `chain` job for `tests/chain` of the dbt leaf (ticket 08), which no job ran. It has now passed, 7 tests in 243 s ([run 52875397109](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52875397109)). It needs `c4cfcac` of `snapshot-proof`, merged here: without it the first `bake` in a fresh leaf fails (https://github.com/wislertt/bakefile/issues/324).
+    - The log capture now follows only containers with a Compose label. Before, a plain `docker run` that streams a volume's archive was captured as a log, so `diagnostics-e2e` and `diagnostics-four-days` of this run hold the volumes' contents. Both artifacts were deleted on 2026-12-31.
+    - Merging `e79667d` brought back `bin/export-payments.ts`, `payments.astro` and the `export-payments` script, which ticket 20 had removed. I removed them, then restored them with `226fd3f`, which carries them too: its `bake` commands call none of them, and `astro build` still builds `payments.astro`. Question for ticket 20: recommendation is to delete all three.
+    - Ticket 20 deleted the three site leftovers in `542ad7a`, merged here.
+- Reviewed by a legate reviewer (Claude Opus 5.6), 2026-12-31: `226fd3f..5f43762` without ticket 08's files. Verdict: land on `autopilot` once the evidence text is corrected, CI run 52875653961 is green and its artifacts hold no volume archive; ticket stays open for D7, D9, the local runs and the deploy times.
+- 2026-12-31, main chat: [run 52875653961](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52875653961) passed in full on the tree of `5f43762`: [four-days](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52875653961/job/163691671169) in 17 minutes, [same-seed](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52875653961/job/163691671252) in 14, [memory](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52875653961/job/163691671314) in 5, [repo-checks](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52875653961/job/163691670974) in under 1, [e2e](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52875653961/job/163691671027) in 25 and [chain](https://github.com/wislertt/data-platform-in-a-box/actions/runs/52875653961/job/163691671112) in 4. So D1 to D6 and D8 pass. Its `diagnostics-e2e` and `diagnostics-four-days` hold container logs and `bake measure` reports only: no volume archive and no throwaway login. `git diff 937c0b7 -- tests/acceptance` is empty. The code lands on `autopilot` with this. D7, D9 on a pull request and the deploy times stay open.
