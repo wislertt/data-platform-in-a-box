@@ -1,5 +1,5 @@
-from collections.abc import Sequence
-from datetime import UTC, date, datetime
+from collections.abc import Callable, Generator, Sequence
+from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 from typing import Annotated, Unpack
@@ -28,47 +28,77 @@ from bakelib import (
     RenovateSpace,
     SecurityGitHubActionsSpace,
     ZervFlowFactory,
+    ZervFlowGitHubSettingsSpace,
 )
 from bakelib.spaces.github_actions import ZERV_FLOW
-from object_store import (
-    DEFAULT_OBJECT_STORE,
+from object_store import DEFAULT_OBJECT_STORE, aws_config_path
+from platform_kit.compose import (
     Env,
-    aws_config_path,
     current_project,
     env_code,
     project_down_command,
-    store_running,
 )
 
 from scripts.bakefile.errors import exit_on_error
-from scripts.bakefile.handoff import HandoffError, load_volumes, save_volumes
+from scripts.bakefile.handoff import (
+    HandoffError,
+    deleting_volumes,
+    load_volumes,
+    save_volumes,
+)
 from scripts.bakefile.images import busybox_image
 from scripts.bakefile.leaf_scaffold import create_leaf
 from scripts.bakefile.locations import (
     BATCH_INGEST_LEAF,
+    DBT_LEAF,
     OBJECT_STORE_LEAF,
+    ORCHESTRATION_LEAF,
+    PAYMENTS_SERVICE_LEAF,
+    PLATFORM_KIT_LEAF,
     REPO,
     SITE_LEAF,
+    TRINO_LEAF,
 )
 from scripts.bakefile.mixins.checks import ChecksMixin
+from scripts.bakefile.mixins.measure import MeasureMixin
+from scripts.bakefile.mixins.query import (
+    TRINO_SERVICE,
+    QueryMixin,
+    only_one_trino_query,
+    running_principal,
+)
+from scripts.bakefile.mixins.state import StateMixin
 from scripts.bakefile.mixins.zerv_flow import ZervFlowMixin
 from scripts.bakefile.pages import publish
 from scripts.bakefile.stages import (
-    Stage,
-    core_started_if_down,
-    stage_leaf_commands,
-    stages_to_run,
+    CORE_SERVICES,
+    ChainSettings,
+    running_services,
+    stopped_afterwards,
 )
 
-CORE_LEAVES = [OBJECT_STORE_LEAF]
-JOB_LEAVES = [BATCH_INGEST_LEAF, SITE_LEAF]
+CORE_LEAVES = list(CORE_SERVICES)
+JOB_LEAVES = [
+    PLATFORM_KIT_LEAF,
+    BATCH_INGEST_LEAF,
+    SITE_LEAF,
+    TRINO_LEAF,
+    PAYMENTS_SERVICE_LEAF,
+    DBT_LEAF,
+    ORCHESTRATION_LEAF,
+]
 
 
 class BaseRootBakebook(
     ChecksMixin,
     ZervFlowMixin,
+    QueryMixin,
+    MeasureMixin,
+    StateMixin,
+    ChainSettings,
     EnvBakebook[GcpLandingZoneEnv],
     ZervFlowFactory,
+    ZervFlowGitHubSettingsSpace,
     PythonSpace,
     MetaBakebook,
     PreCommitSpace,
@@ -102,44 +132,13 @@ class BaseRootBakebook(
     @command()
     def down(self, volumes: bool = False) -> None:
         """Stop the core's shared Compose project; with --volumes also delete its data."""
-        self.ctx.run(project_down_command(self._project(), volumes))
-
-    @command()
-    def e2e(
-        self,
-        logical_date: Annotated[
-            str, typer.Option(help="The logical date to run, as YYYY-MM-DD")
-        ],
-        stage: Annotated[
-            Stage | None,
-            typer.Argument(help="Run only this stage (default: every stage)"),
-        ] = None,
-    ) -> None:
-        """Run the stages for one logical date, starting the core first if it is down and stopping it again only then."""
-        # the run's one wall clock read, passed into every job as `_loaded_at`
-        loaded_at = datetime.now(UTC)
-        try:
-            day = date.fromisoformat(logical_date)
-        except ValueError as error:
-            console.error(f"--logical-date: {error}", markup=False)
-            raise typer.Exit(1) from error
         project = self._project()
-        with core_started_if_down(
-            store_running(project),
-            up=lambda: self.ctx.run(["bake", "up"]),
-            down=lambda: self.down(volumes=False),
-        ):
-            for current in stages_to_run(stage):
-                console.echo(f"stage {current.value}", highlight=False)
-                for leaf, *args in stage_leaf_commands(
-                    current,
-                    day,
-                    loaded_at,
-                    env=self._env(),
-                    project=project,
-                    object_store=self.object_store,
-                ):
-                    self._run_leaf(leaf, *args)
+        down = project_down_command(project, volumes)
+        if not volumes or self.ctx.dry_run:
+            self.ctx.run(down)
+            return
+        with exit_on_error(HandoffError), deleting_volumes(project):
+            self.ctx.run(down)
 
     @command(group_name="handoff", name="save")
     def handoff_save(
@@ -150,9 +149,13 @@ class BaseRootBakebook(
         self.down(volumes=False)
         with exit_on_error(HandoffError):
             saved = save_volumes(
-                self._project(), to, busybox_image(self.image_registry)
+                self._project(),
+                to,
+                busybox_image(self.image_registry),
+                dry_run=self.ctx.dry_run,
             )
-        console.echo(f"saved volumes {', '.join(saved)} to {to}", highlight=False)
+        done = "would save" if self.ctx.dry_run else "saved"
+        console.echo(f"{done} volumes {', '.join(saved)} to {to}", highlight=False)
 
     @command(group_name="handoff", name="load")
     def handoff_load(
@@ -165,10 +168,14 @@ class BaseRootBakebook(
         """Replace the stopped core's volumes with the archives in `--from`; refuse while the core is running."""
         with exit_on_error(HandoffError):
             loaded = load_volumes(
-                self._project(), source, busybox_image(self.image_registry)
+                self._project(),
+                source,
+                busybox_image(self.image_registry),
+                dry_run=self.ctx.dry_run,
             )
+        done = "would load" if self.ctx.dry_run else "loaded"
         console.echo(
-            f"loaded volumes {', '.join(loaded)} from {source}", highlight=False
+            f"{done} volumes {', '.join(loaded)} from {source}", highlight=False
         )
 
     @command(group_name="leaf", name="new")
@@ -213,6 +220,15 @@ class BaseRootBakebook(
         """Print the URL and login of the running object store's web console."""
         self._run_leaf(OBJECT_STORE_LEAF, "console")
 
+    def _get_excluded_folders(self) -> set[str]:
+        """The folders `bake clean` and `bake setup-dev` keep: also the snapshots of `bake state`."""
+        folders = [REPO / ".state", self.state_folder(self._env()).resolve()]
+        return super()._get_excluded_folders() | {
+            f"/{folder.relative_to(REPO)}"
+            for folder in folders
+            if REPO in folder.parents
+        }
+
     def _sync_leaf(self, leaf: Path) -> None:
         """Create a Python leaf's environment when it has none."""
         if (leaf / "pyproject.toml").exists() and not (leaf / ".venv").exists():
@@ -227,25 +243,76 @@ class BaseRootBakebook(
         for leaf in CORE_LEAVES + JOB_LEAVES:
             self._sync_leaf(leaf)
 
-    def _run_leaf(self, leaf: Path, *args: str) -> None:
-        self._sync_leaf(leaf)
+    def _leaf_env(self, leaf: Path) -> dict[str, str | None]:
         aws_config = str(aws_config_path(REPO, self.local_aws_config))
         site = {"SITE_BASE_PREFIX": self.site_base_prefix} if leaf == SITE_LEAF else {}
-        self.ctx.run(
-            ["bake", "-C", str(leaf), *args],
-            env=spawn_env(leaf, prepend_venv=True)
+        return (
+            spawn_env(leaf, prepend_venv=True)
             | {
                 "AWS_CONFIG_FILE": aws_config,
                 "AWS_SHARED_CREDENTIALS_FILE": aws_config,
             }
-            | site,
+            | site
         )
+
+    def _run_leaf(self, leaf: Path, *args: str) -> None:
+        self._sync_leaf(leaf)
+        self.ctx.run(["bake", "-C", str(leaf), *args], env=self._leaf_env(leaf))
+
+    @contextmanager
+    def _trino_reserved(self, project: str, principal: str) -> Generator[None]:
+        """Keep every `bake query trino` waiting, so none stops the Trino in use; refuse one that runs as another principal."""
+        with only_one_trino_query(project):
+            self._trino_runs_as(project, principal)
+            yield
+
+    def _trino_runs_as(self, project: str, principal: str) -> bool:
+        """Whether Trino runs, as `principal`; exit 1 when it runs as another one."""
+        if TRINO_SERVICE not in running_services(project):
+            return False
+        if (other := running_principal(project)) != principal:
+            console.error(
+                f"trino is running as {other}, not {principal}:"
+                f" stop it with `bake -C {TRINO_LEAF} down`",
+                markup=False,
+            )
+            raise typer.Exit(1)
+        return True
+
+    @contextmanager
+    def _trino_running(self, project: str, principal: str) -> Generator[None]:
+        """A Trino running as `principal`: one already up, or one started here and stopped afterwards."""
+        already_up = self._trino_runs_as(project, principal)
+        stops: list[Callable[[], object]] = (
+            [] if already_up else [partial(self._run_leaf, TRINO_LEAF, "down")]
+        )
+        with stopped_afterwards(stops):
+            if not already_up:
+                self._run_leaf(TRINO_LEAF, "up", "--principal", principal)
+            yield
+
+    @contextmanager
+    def _trino_up(self, project: str, principal: str) -> Generator[str]:
+        """`_trino_running`, with the URL on this computer that reaches it."""
+        with self._trino_running(project, principal):
+            address = self.ctx.run(
+                ["bake", "-C", str(TRINO_LEAF), "address"],
+                env=self._leaf_env(TRINO_LEAF),
+                capture_output=True,
+            )
+            url = address.stdout.strip()
+            # without a URL dbt would build on DuckDB, and pass
+            if not url and not self.ctx.dry_run:
+                console.error("the trino leaf gave no address", markup=False)
+                raise typer.Exit(1)
+            yield url
 
 
 def root_bakebook[B: BaseRootBakebook](cls: type[B]) -> B:
     leaves = CORE_LEAVES + JOB_LEAVES
-    # the site has no `update`: its npm packages and image are raised by hand
-    updated = [str(leaf) for leaf in leaves if leaf != SITE_LEAF]
+    # no `update` there: their packages and images are raised by hand
+    by_hand = (SITE_LEAF, PAYMENTS_SERVICE_LEAF, ORCHESTRATION_LEAF)
+    updated = [str(x) for x in leaves if x not in by_hand]
     return cls(
         sub_bakebooks=list(map(str, leaves)),
         foreach_commands={

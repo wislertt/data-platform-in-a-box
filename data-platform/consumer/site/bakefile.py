@@ -1,21 +1,19 @@
 import configparser
-import json
 import os
 import posixpath
 import shlex
 import shutil
-import tempfile
-import uuid
+import sys
 from pathlib import Path
 from typing import Annotated
 
 import typer
-import yaml
-from bake import command, console, spawn_env
+from bake import command, console
 from bakelib import EnvBakebook, EnvBakebooks, GcpLandingZoneEnv
+from platform_kit.compose import current_project, env_code
+from platform_kit.images import load_images
 
 LEAF = Path(__file__).parent
-OBJECT_STORE_LEAF = LEAF.parents[1] / "undercurrents" / "platform" / "object-store"
 PIN_FILE = LEAF / "images.yaml"
 NPM_CACHE = LEAF / ".npm-cache"
 COPIED_SOURCE = (
@@ -31,21 +29,16 @@ NetworkOption = Annotated[
 S3EndpointOption = Annotated[
     str, typer.Option(help="The store's S3 endpoint URL on that network")
 ]
+TrinoUrlOption = Annotated[str, typer.Option(help="Trino's URL on that network")]
 ExpBucketOption = Annotated[str, typer.Option(help="The exp bucket's full name")]
 
 
-def node_image(registry: str) -> str:
-    """The pinned Node image under `registry`; an empty registry gives the upstream ref."""
-    ref = yaml.safe_load(PIN_FILE.read_text())["images"]["node"]
-    return f"{registry}/{ref}" if registry else ref
-
-
-def store_keys(aws_config: Path) -> dict[str, str]:
-    """The store's keys from the AWS config the object store leaf writes, as the Node jobs read them."""
+def store_keys(aws_config: Path, section: str = "default") -> dict[str, str]:
+    """The keys of `section` from the AWS config the object store leaf writes, as the Node jobs read them."""
     config = configparser.ConfigParser()
     if not config.read(aws_config):
         raise FileNotFoundError(f"no AWS config at {aws_config}; run bake up")
-    profile = config["default"]
+    profile = config[section]
     return {
         "AWS_ACCESS_KEY_ID": profile["aws_access_key_id"],
         "AWS_SECRET_ACCESS_KEY": profile["aws_secret_access_key"],
@@ -55,6 +48,7 @@ def store_keys(aws_config: Path) -> dict[str, str]:
 
 class BaseSiteBakebook(EnvBakebook[GcpLandingZoneEnv]):
     image_registry: str = ""
+    compose_project_name: str = ""
     site_folder: str
     site_base_prefix: str = "/"
 
@@ -78,24 +72,35 @@ class BaseSiteBakebook(EnvBakebook[GcpLandingZoneEnv]):
         if out is not None:
             mounts += ["-v", f"{out}:/out"]
             shell += " && cp -R dist/. /out/"
-        network_args = ["--network", network] if network else []
+        network_args = []
+        if network:
+            # the labels `bake measure` finds the stack's containers by
+            project = current_project(
+                env_code(self.env), LEAF, self.compose_project_name
+            )
+            network_args = [
+                *["--network", network],
+                *["--label", f"com.docker.compose.project={project}"],
+                *["--label", "com.docker.compose.service=site"],
+                *["--label", "com.docker.compose.oneoff=True"],
+            ]
         # the user's own ids, so the npm cache and the built site stay the user's files
         user = ["--user", f"{os.getuid()}:{os.getgid()}"]
         names = [arg for name in env for arg in ("-e", name)]
         self.ctx.run(
             ["docker", "run", "--rm", "--init", *user, *network_args, *mounts]
             + ["-e", "HOME=/tmp", "-e", "npm_config_cache=/npm-cache", *names]
-            + [node_image(self.image_registry), "sh", "-c", shell],
+            + [load_images(PIN_FILE)[0].ref(self.image_registry), "sh", "-c", shell],
             env=env,
         )
 
-    def _keys(self) -> dict[str, str]:
+    def _keys(self, section: str) -> dict[str, str]:
         aws_config = os.environ.get("AWS_CONFIG_FILE")
         if not aws_config:
             console.error("AWS_CONFIG_FILE is not set; run the site through root bake")
             raise typer.Exit(1)
         try:
-            return store_keys(Path(aws_config))
+            return store_keys(Path(aws_config), section)
         except (FileNotFoundError, KeyError) as error:
             console.error(str(error), markup=False)
             raise typer.Exit(1) from error
@@ -103,16 +108,16 @@ class BaseSiteBakebook(EnvBakebook[GcpLandingZoneEnv]):
     @command()
     def export(
         self,
-        raw_bucket: Annotated[str, typer.Option(help="The raw bucket's full name")],
+        trino_url: TrinoUrlOption,
         exp_bucket: ExpBucketOption,
         s3_endpoint: S3EndpointOption,
         network: NetworkOption,
     ) -> None:
-        """Write every hello row in the raw bucket to `exp__hello.parquet` in the exp bucket, with DuckDB."""
+        """Write `mart.payment_daily`, read through Trino, to `exp__payment_daily.parquet` in the exp bucket, as the store's `sa-site`."""
         env = {
-            **self._keys(),
+            **self._keys("profile sa-site"),
             "S3_ENDPOINT": s3_endpoint,
-            "RAW_BUCKET": raw_bucket,
+            "TRINO_URL": trino_url,
             "EXP_BUCKET": exp_bucket,
         }
         self._node("export", env, network=network)
@@ -129,7 +134,7 @@ class BaseSiteBakebook(EnvBakebook[GcpLandingZoneEnv]):
         shutil.rmtree(out, ignore_errors=True)
         out.mkdir(parents=True)
         env = {
-            **self._keys(),
+            **self._keys("profile sa-site"),
             "S3_ENDPOINT": s3_endpoint,
             "EXP_BUCKET": exp_bucket,
             "ASTRO_TELEMETRY_DISABLED": "1",
@@ -145,28 +150,9 @@ class BaseSiteBakebook(EnvBakebook[GcpLandingZoneEnv]):
 
     @command()
     def test(self) -> None:
-        """Run the site's tests in the pinned Node image, against an object store in a Compose project of their own."""
-        project = f"dpbox-test-{uuid.uuid4().hex[:6]}"
-        aws_config = Path(tempfile.mkdtemp(prefix="dpbox-test-aws-")) / "config"
-        store_env = spawn_env(OBJECT_STORE_LEAF, prepend_venv=True) | {
-            "COMPOSE_PROJECT_NAME": project,
-            "LOCAL_AWS_CONFIG": str(aws_config),
-        }
-        store = ["bake", "-C", str(OBJECT_STORE_LEAF)]
-        try:
-            self.ctx.run([*store, "up"], env=store_env)
-            listed = self.ctx.run(
-                [*store, "network"], env=store_env, capture_output=True
-            )
-            store_network = json.loads(listed.stdout)
-            env = {
-                **store_keys(aws_config),
-                "S3_ENDPOINT": store_network["s3_endpoint"],
-            }
-            self._node("test", env, network=store_network["network"])
-        finally:
-            self.ctx.run([*store, "down", "--volumes"], env=store_env)
-            shutil.rmtree(aws_config.parent, ignore_errors=True)
+        """Run the site's tests: in the pinned Node image, then its commands against the real core and Trino, in a Compose project of their own."""
+        self._node("test", {})
+        self.ctx.run([sys.executable, "-m", "pytest", str(LEAF / "tests")])
 
 
 class SiteD(BaseSiteBakebook):

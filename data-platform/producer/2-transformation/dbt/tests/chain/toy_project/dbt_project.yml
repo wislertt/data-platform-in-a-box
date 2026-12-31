@@ -1,0 +1,23 @@
+name: toy
+version: "0.0.0"
+profile: payments
+
+model-paths: [models]
+# the leaf's own names, metadata columns and time zone macros
+macro-paths: [../../../macros]
+
+flags:
+    send_anonymous_usage_stats: false
+
+models:
+    toy:
+        +materialized: table
+        +on_table_exists: replace
+        +views_enabled: false
+        dim:
+            +schema: dim
+
+snapshots:
+    toy:
+        +schema: dim
+        +pre_hook: "drop table if exists {{ make_temp_relation(this) }}"

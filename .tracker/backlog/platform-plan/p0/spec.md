@@ -10,6 +10,8 @@ A first pass built all of P0 in one branch, `backup/p0-foundations`, kept on Git
 
 The [P0 pull requests](../../../../docs/reference/roadmap.md#p0-pull-requests) table on the roadmap is the map: what each PR adds, its demo, what blocks it and the build order. Each open PR has one seed in `prs/`. Before a PR starts, `/grill-with-docs` on its seed, then `/to-spec` into `.tracker/active/<branch-slug>/`; the spec absorbs the seed and the seed file is deleted (see `docs/agents/issue-tracker.md`).
 
+PRs 05 to 09, 11 and 14 went another way. One grilling for the batch payments milestone replaced one per PR, and its spec, `.tracker/active/batch-payments/spec.md`, absorbed their seeds. The milestone built the payments chain in place of the stub chain. Where this spec says stub chain or `raw.hello`, read the payments chain and its tables; where the two specs differ, the milestone's spec wins. PR 04 is skipped for now, so no other PR waits for it.
+
 The user stories and decisions below describe P0 as a whole; each PR seed says which part it delivers.
 
 ## Problem Statement
@@ -216,7 +218,8 @@ Dependency health and secrets
 
 ## Further Notes
 
-- Facts still open for P0, to settle during the spike or conformance work: GHCR packages pushed by the mirror are public; RustFS and SeaweedFS refuse a second conditional PUT, so Terraform locking works; SeaweedFS STS with its advanced IAM config (one Polaris blog post says it has none); RustFS's admin API for users and policies; Spark 4.1 with Polaris.
+- Facts still open for P0: GHCR packages pushed by the mirror are public (PR 12); SeaweedFS refuses a second conditional PUT, and its STS works with its advanced IAM config (PR 13); two Terraform operations block each other (PR 04).
+- Settled by the batch payments milestone: RustFS's admin API for users and policies, RustFS STS with Polaris, and Spark 4.1 with Polaris.
 - If RustFS fails a must-pass conformance item, swap the primary to SeaweedFS rather than add product-specific workarounds; that is what the swappable design is for.
 - `deploy-p` is a speed-up for early work and is removed once things settle; `p`'s state protection does not depend on it.
 - The version spike is done: `backup/prototype/version-matrix` (local, never merged) proved the matrix, and its pinned versions reach the main line image by image, starting in PR 03.

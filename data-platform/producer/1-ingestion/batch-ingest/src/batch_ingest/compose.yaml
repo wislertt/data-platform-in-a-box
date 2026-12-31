@@ -1,0 +1,19 @@
+services:
+    spark:
+        image: ${IMAGE_SPARK:?run bake land-oltp}
+        # the logins go in by environment, so no process's arguments hold them
+        entrypoint:
+            - /opt/spark/bin/spark-submit
+            - --driver-memory
+            - 1g
+            - --conf
+            - spark.driver.extraJavaOptions=-Duser.timezone=UTC
+            - --conf
+            - spark.ui.enabled=false
+        environment:
+            PAYMENTS_PASSWORD: ${PAYMENTS_PASSWORD:?run bake land-oltp}
+            POLARIS_CREDENTIAL: ${POLARIS_CREDENTIAL:?run bake land-oltp}
+            AWS_REGION: us-east-1
+        volumes:
+            - ./spark_job:/work:ro
+            - ${SPARK_JARS_DIR:?run bake land-oltp}:/jars:ro

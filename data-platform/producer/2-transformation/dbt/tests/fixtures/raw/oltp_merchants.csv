@@ -1,0 +1,13 @@
+merchant_id,name,risk_category,country_code,tz,created_at,updated_at,_logical_date,_loaded_at,_source
+mer_000001,Merchant 1,low,TH,Asia/Bangkok,2025-12-31 00:00:00+00:00,2025-12-31 00:00:00+00:00,2026-01-01,2026-01-01 23:00:00+00:00,postgres.payments.merchant
+mer_000002,Merchant 2,medium,DE,Europe/Berlin,2025-12-31 00:00:00+00:00,2025-12-31 00:00:00+00:00,2026-01-01,2026-01-01 23:00:00+00:00,postgres.payments.merchant
+mer_000003,Merchant 3,high,US,America/New_York,2025-12-31 00:00:00+00:00,2025-12-31 00:00:00+00:00,2026-01-01,2026-01-01 23:00:00+00:00,postgres.payments.merchant
+mer_000001,Merchant 1,medium,TH,Asia/Bangkok,2025-12-31 00:00:00+00:00,2026-01-02 00:00:00+00:00,2026-01-02,2026-01-02 23:00:00+00:00,postgres.payments.merchant
+mer_000002,Merchant 2,medium,DE,Europe/Berlin,2025-12-31 00:00:00+00:00,2025-12-31 00:00:00+00:00,2026-01-02,2026-01-02 23:00:00+00:00,postgres.payments.merchant
+mer_000003,Merchant 3,high,US,America/New_York,2025-12-31 00:00:00+00:00,2025-12-31 00:00:00+00:00,2026-01-02,2026-01-02 23:00:00+00:00,postgres.payments.merchant
+mer_000001,Merchant 1,medium,TH,Asia/Bangkok,2025-12-31 00:00:00+00:00,2026-01-02 00:00:00+00:00,2026-01-03,2026-01-03 23:00:00+00:00,postgres.payments.merchant
+mer_000002,Merchant 2,high,DE,Europe/Berlin,2025-12-31 00:00:00+00:00,2026-01-03 00:00:00+00:00,2026-01-03,2026-01-03 23:00:00+00:00,postgres.payments.merchant
+mer_000003,Merchant 3,high,US,America/New_York,2025-12-31 00:00:00+00:00,2025-12-31 00:00:00+00:00,2026-01-03,2026-01-03 23:00:00+00:00,postgres.payments.merchant
+mer_000001,Merchant 1,high,TH,Asia/Bangkok,2025-12-31 00:00:00+00:00,2026-01-04 00:00:00+00:00,2026-01-04,2026-01-04 23:00:00+00:00,postgres.payments.merchant
+mer_000002,Merchant 2,high,DE,Europe/Berlin,2025-12-31 00:00:00+00:00,2026-01-03 00:00:00+00:00,2026-01-04,2026-01-04 23:00:00+00:00,postgres.payments.merchant
+mer_000003,Merchant 3,high,US,America/New_York,2025-12-31 00:00:00+00:00,2025-12-31 00:00:00+00:00,2026-01-04,2026-01-04 23:00:00+00:00,postgres.payments.merchant

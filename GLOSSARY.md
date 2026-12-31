@@ -43,6 +43,9 @@ _Avoid_: logical date (for the day a run processes)
 
 ### Business
 
+**The business**:
+A payment company that handles card payments between customers and merchants, checks them for fraud and pays the merchants.
+
 **Payment**:
 One attempt by a customer to pay a merchant with a card, in any currency.
 
@@ -57,6 +60,9 @@ The payment card a customer pays with. Its card number is sensitive data.
 
 **Merchant**:
 The business a payment pays. It has a risk category that can change over time.
+
+**Simulator**:
+The program that plays the business: it creates customers, cards, merchants and payments for one logical date.
 
 ### Fraud
 

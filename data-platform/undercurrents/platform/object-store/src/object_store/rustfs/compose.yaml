@@ -19,5 +19,13 @@ services:
             interval: 2s
             timeout: 5s
             retries: 30
+
+    # RustFS's admin commands; only `docker compose run` starts it
+    store-tools:
+        image: ${IMAGE_RUSTFS_CLI:?run bake up}
+        profiles: [tools]
+        environment:
+            RC_HOST_store: http://${STORE_ROOT_USER}:${STORE_ROOT_SECRET}@store:9000
+
 volumes:
     store-data:

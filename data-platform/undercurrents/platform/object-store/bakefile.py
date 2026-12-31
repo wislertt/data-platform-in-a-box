@@ -4,22 +4,21 @@ from pathlib import Path
 import typer
 from bake import command, console
 from bakelib import EnvBakebook, EnvBakebooks, GcpLandingZoneEnv, PythonSpace
+from platform_kit.compose import Env, current_project, env_code, project_network
+from platform_kit.images import write_env
+from platform_kit.naming import platform_buckets
 
 from object_store import (
     DEFAULT_OBJECT_STORE,
     IN_NETWORK_S3_ENDPOINT,
-    Compose,
-    Env,
+    StoreCompose,
     aws_config_path,
-    current_project,
-    env_code,
     get_store,
-    project_network,
+    store_users,
     write_aws_config,
 )
-from object_store.buckets import create_buckets, s3_client
-from object_store.images import write_env
-from object_store.naming import platform_buckets
+from object_store.buckets import can_log_in, create_buckets, s3_client
+from object_store.compose import PIN_FILE, StoreToolError
 
 
 class BaseObjectStoreBakebook(EnvBakebook[GcpLandingZoneEnv], PythonSpace):
@@ -31,7 +30,7 @@ class BaseObjectStoreBakebook(EnvBakebook[GcpLandingZoneEnv], PythonSpace):
     def _env(self) -> Env:
         return env_code(self.env)
 
-    def _compose(self) -> Compose:
+    def _compose(self) -> StoreCompose:
         project = current_project(
             self._env(), Path(__file__).parent, self.compose_project_name
         )
@@ -40,26 +39,39 @@ class BaseObjectStoreBakebook(EnvBakebook[GcpLandingZoneEnv], PythonSpace):
         except ValueError as error:
             console.error(str(error), markup=False)
             raise typer.Exit(1) from error
-        return Compose(project, store)
+        return StoreCompose(project, store)
 
     @command()
     def up(self) -> None:
-        """Write the image env file, start the object store named by OBJECT_STORE, wait until it is healthy, write `.aws/config` for it, and create the platform's missing buckets for ENV."""
+        """Write the image env file, start the object store named by OBJECT_STORE, wait until it is healthy, write `.aws/config` for it, and create what it lacks of the platform's buckets, users and policies for ENV."""
         compose = self._compose()
-        write_env(self.image_registry)
+        write_env(PIN_FILE, self.image_registry)
         self.ctx.run(compose.up_command(), env=compose.env())
+        # a dry run may find a running container, and must not write to it
+        if self.ctx.dry_run:
+            return
         s3_address = compose.s3_address()
+        users = store_users(self._env())
         write_aws_config(
             aws_config_path(Path(__file__).parent, self.local_aws_config),
             compose.store,
             s3_address,
+            users,
         )
         # TODO: PR 04 moves bucket creation to Terraform core
         created = create_buckets(
             s3_client(compose.store, s3_address), platform_buckets(self._env())
         )
-        for name in created:
-            console.echo(f"created bucket {name}", highlight=False)
+        changes = [f"created bucket {name}" for name in created]
+        try:
+            changes += compose.store.set_up_users(
+                users, compose.run_tool, lambda user: can_log_in(user, s3_address)
+            )
+        except StoreToolError as error:
+            console.error(str(error), markup=False)
+            raise typer.Exit(1) from error
+        for change in changes or ["nothing changed"]:
+            console.echo(f"store: {change}", highlight=False)
 
     @command()
     def console(self) -> None:
@@ -88,6 +100,8 @@ class BaseObjectStoreBakebook(EnvBakebook[GcpLandingZoneEnv], PythonSpace):
     def down(self, volumes: bool = False) -> None:
         """Stop the object store and leave other components running; with --volumes also delete its data."""
         compose = self._compose()
+        # Compose needs the env file with every pinned image, which an older `up` did not write
+        write_env(PIN_FILE, self.image_registry)
         self.ctx.run(compose.down_command(volumes), env=compose.env())
 
 

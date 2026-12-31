@@ -6,6 +6,8 @@ Blocked by: 10
 
 Split out of PR 10's seed on 2026-12-14, and moved after PR 10 so one spec is active at a time. PR 10 makes the labels and Environments it needs by hand; this PR then declares them as code. On 2026-12-23 it shrank to bakefile's `ZervFlowGitHubSettingsSpace` (0.0.132 or later, checked against 0.0.136) in place of a settings task of its own.
 
+Already there: bakefile writes `.github/settings.yml` with the merge settings and the labels. The rulesets, the environments, the reviewer and the Pages mode are not built.
+
 **Goal:** The repo's GitHub settings are code, so they never drift by hand, replacing the setup PR 16 and PR 10 made by hand.
 
 **Demo:** Once the settings file is on `main`, the live settings match it.

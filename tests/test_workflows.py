@@ -1,7 +1,11 @@
 """The CI pattern: only the entry workflows have their own trigger, CI cancels a superseded run and CD never cancels."""
 
+import json
+import os
 import re
+import signal
 import subprocess
+import time
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -19,6 +23,8 @@ ENTRY_WORKFLOWS = {
     "semantic-pull-request.yml",
     "security.yml",
     "pr-unlock.yml",
+    # its weekly schedule starts the long run
+    "long-run.yml",
 }
 ZERV = "wislertt/zerv/.github/workflows/"
 ENVS = ["d", "n", "p"]
@@ -101,17 +107,275 @@ def test_no_workflow_starts_or_stops_the_core_directly() -> None:
                     assert line.split()[:2] not in (["bake", "up"], ["bake", "down"])
 
 
-def test_ci_runs_the_e2e_chain_in_one_arm_job_with_no_secrets_and_publishes_nothing() -> (
-    None
-):
-    caller = called(WORKFLOWS, "ci.yml")["e2e.yml"]
-    workflow = load(WORKFLOWS / "e2e.yml")
-    (job,) = workflow["jobs"].values()
+def only_job(workflow: str) -> dict[str, Any]:
+    (job,) = load(WORKFLOWS / workflow)["jobs"].values()
+    return job
 
-    assert "secrets" not in caller
-    assert "secrets." not in (WORKFLOWS / "e2e.yml").read_text()
+
+def step_named(job: dict[str, Any], name: str) -> dict[str, Any]:
+    (step,) = [step for step in job["steps"] if step.get("name") == name]
+    return step
+
+
+TEST_WORKFLOWS = ["e2e.yml", "long-run.yml"]
+
+
+def test_ci_runs_e2e_and_each_acceptance_file_outside_long_side_by_side() -> None:
+    job = only_job("e2e.yml")
+    include = job["strategy"]["matrix"]["include"]
+    args = [entry["args"].split() for entry in include if "directory" not in entry]
+    acceptance = {
+        str(path.relative_to(ROOT))
+        for path in (ROOT / "tests" / "acceptance").glob("test_*.py")
+    }
+    named = [x for [x, *rest] in args if not rest and x.endswith(".py")]
+    (others,) = [x for x in args if x[0] == "tests/acceptance"]
+    ignored = {x.removeprefix("--ignore=") for x in others[1:]}
+
+    assert ["tests/e2e"] in args
+    assert len(args) == len(named) + 2
+    # the last job takes every file no other job names, so a new one is run too
+    assert ignored == {"tests/acceptance/long", *named}
+    assert set(named) <= acceptance
+    assert job["strategy"]["fail-fast"] is False
+    assert "max-parallel" not in job["strategy"]
+    assert job["timeout-minutes"] <= 60
+    tests = step_named(job, "tests")
+    assert tests["env"] == {"TEST_ARGS": "${{ matrix.args }}"}
+    assert 'pytest "${args[@]}" ' in tests["run"]
+
+
+def test_ci_runs_each_leafs_chain_tests_which_no_leaf_test_command_runs() -> None:
+    job = only_job("e2e.yml")
+    chains = {
+        str(path.parents[1].relative_to(ROOT))
+        for path in (ROOT / "data-platform").glob("*/*/*/tests/chain")
+    }
+    entries = [x for x in job["strategy"]["matrix"]["include"] if "directory" in x]
+
+    assert chains
+    assert {x["directory"] for x in entries} == chains
+    assert {x["args"] for x in entries} == {"tests/chain -m chain"}
+    tests = step_named(job, "tests")
+    assert tests["working-directory"] == "${{ matrix.directory || '.' }}"
+    # the leaf has its own venv, so `pytest` alone would be the root's
+    assert tests["run"].splitlines()[-1].startswith("uv run --frozen pytest ")
+
+
+def test_the_long_run_starts_weekly_and_by_hand_never_on_a_pr_or_a_push() -> None:
+    workflow = load(WORKFLOWS / "long-run.yml")
+    job = only_job("long-run.yml")
+
+    assert set(workflow["on"]) == {"schedule", "workflow_dispatch"}
+    [schedule] = workflow["on"]["schedule"]
+    *_, day_of_month, month, day_of_week = schedule["cron"].split()
+    assert (day_of_month, month) == ("*", "*")
+    assert day_of_week.isdigit()
+    assert workflow["concurrency"] == {
+        # the weekly run never cancels one started by hand
+        "group": "long-run-${{ github.event_name }}-${{ github.ref }}",
+        "cancel-in-progress": True,
+    }
+    assert job["name"] == "long-run"
+    assert job["timeout-minutes"] == 240
+    assert step_named(job, "tests")["run"].startswith("pytest tests/acceptance/long ")
+    upload = step_named(job, "upload-days")
+    assert upload["with"]["path"] == "tests/acceptance/long/build/days.jsonl"
+    assert upload["if"] == "${{ !cancelled() }}"
+
+
+def test_the_long_run_takes_10_days_on_schedule_and_30_by_hand() -> None:
+    workflow = load(WORKFLOWS / "long-run.yml")
+
+    days = workflow["on"]["workflow_dispatch"]["inputs"]["days"]
+    assert (days["type"], days["default"]) == ("number", 30)
+    # `inputs.days || 10` would turn a manual 0 into 10 days instead of refusing it
+    assert (
+        only_job("long-run.yml")["env"]["LONG_RUN_DAYS"]
+        == "${{ github.event_name == 'schedule' && 10 || inputs.days }}"
+    )
+
+
+@pytest.mark.parametrize("name", TEST_WORKFLOWS)
+def test_a_test_job_is_arm_read_only_and_takes_no_secret(name: str) -> None:
+    workflow = load(WORKFLOWS / name)
+    job = only_job(name)
+
     assert job["runs-on"] == "ubuntu-24.04-arm"
-    assert steps_using(job, "upload-artifact") == []
+    assert workflow["permissions"] == {"contents": "read"}
+    assert "permissions" not in job
+    assert "secrets." not in (WORKFLOWS / name).read_text()
+    assert "secrets" not in called(WORKFLOWS, "ci.yml").get(name, {})
+
+
+@pytest.mark.parametrize("name", TEST_WORKFLOWS)
+def test_a_test_job_uploads_only_redacted_diagnostics_also_after_a_timeout(
+    name: str,
+) -> None:
+    job = only_job(name)
+    names = [step["name"] for step in job["steps"]]
+    upload = step_named(job, "upload-diagnostics")
+
+    # the step's own limit leaves the job time to upload
+    assert step_named(job, "tests")["timeout-minutes"] <= job["timeout-minutes"] - 10
+    assert names.index("start-capture") < names.index("tests") < names.index("redact")
+    assert step_named(job, "redact")["if"] == "${{ !cancelled() }}"
+    assert upload["if"] == "${{ !cancelled() && steps.redact.outcome == 'success' }}"
+    assert upload["with"]["path"] == "${{ runner.temp }}/diagnostics"
+
+
+def test_the_test_jobs_capture_and_redact_alike() -> None:
+    for name in ("start-capture", "redact"):
+        runs = {step_named(only_job(x), name)["run"] for x in TEST_WORKFLOWS}
+        assert len(runs) == 1, name
+
+
+def script_env(tmp_path: Path, **more: str) -> dict[str, str]:
+    return os.environ | {"RUNNER_TEMP": str(tmp_path)} | more
+
+
+def run_step(workflow: str, name: str, cwd: Path, env: dict[str, str]) -> None:
+    """The step's script, run as the workflows' `bash` shell runs it."""
+    script = step_named(only_job(workflow), name)["run"]
+    subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", script], cwd=cwd, env=env, check=True
+    )
+
+
+def test_the_capture_keeps_each_containers_log_and_each_measure_report(
+    tmp_path: Path,
+) -> None:
+    docker = tmp_path / "bin" / "docker"
+    docker.parent.mkdir()
+    docker.write_text(
+        # a `docker run` with no Compose labels streams a volume's archive, which is no log
+        '#!/bin/sh\n[ "$1" = events ] && echo "0123456789abcdef proj-trino-1" &&\n'
+        '    case "$*" in *label=com.docker.compose.project*) ;; *) echo "fedcba9876543210 tar_helper" ;; esac\n'
+        '[ "$1" = logs ] && echo "a line of $4"\nexit 0\n'
+    )
+    docker.chmod(0o755)
+    report = tmp_path / "dpbox-test-x" / "2-batch.json"
+    report.parent.mkdir()
+    report.write_text("{}")
+    env = script_env(
+        tmp_path,
+        PATH=f"{docker.parent}{os.pathsep}{os.environ['PATH']}",
+        TMPDIR=str(tmp_path),
+    )
+    script = step_named(only_job("e2e.yml"), "start-capture")["run"]
+    log = tmp_path / "diagnostics" / "logs" / "proj-trino-1-0123456789ab.log"
+    copy = tmp_path / "diagnostics" / "measure" / "2-batch.json"
+
+    shell = subprocess.Popen(
+        ["bash", "-eo", "pipefail", "-c", script], env=env, start_new_session=True
+    )
+    try:
+        # the step must end while the capture goes on
+        assert shell.wait(timeout=10) == 0
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and not (
+            log.exists() and log.read_text() and copy.exists()
+        ):
+            time.sleep(0.1)
+        assert log.read_text() == "a line of 0123456789abcdef\n"
+        assert list(log.parent.iterdir()) == [log]
+        assert copy.read_text() == "{}"
+    finally:
+        os.killpg(shell.pid, signal.SIGKILL)
+
+
+def test_the_redaction_hides_logins_and_tokens_and_keeps_the_rest(
+    tmp_path: Path,
+) -> None:
+    log = tmp_path / "diagnostics" / "logs" / "a.log"
+    log.parent.mkdir(parents=True)
+    log.write_text(
+        "create role sa_payments login password 'sa_payments-local-secret'\n"
+        "user rustfsadmin\n"
+        "Authorization: Bearer eyJhbGciOi.eyJzdWIiOi.c2lnbmF0dXJl\n"
+        "GET /x?X-Amz-Security-Token=AbC%2F123&X-Amz-Signature=deadbeef&a=1\n"
+        's3.secret-access-key=Zm9vYmFy, s3.session-token: "c2Vzc2lvbg"\n'
+        '{"s3.secret-access-key":"Zm9vYmFy","a":1}\n'
+        "secretAccessKey=Zm9vYmFy, a=1\n"
+        "x-amz-security-token: AbC%2F123\n"
+        "ERROR: relation payment does not exist\n"
+    )
+
+    run_step("e2e.yml", "redact", tmp_path, script_env(tmp_path))
+
+    assert log.read_text() == (
+        "create role sa_payments login password '***'\n"
+        "user ***\n"
+        "Authorization: Bearer ***\n"
+        "GET /x?X-Amz-Security-Token=***&X-Amz-Signature=***&a=1\n"
+        's3.secret-access-key=***, s3.session-token: "***"\n'
+        '{"s3.secret-access-key":"***","a":1}\n'
+        "secretAccessKey=***, a=1\n"
+        "x-amz-security-token: ***\n"
+        "ERROR: relation payment does not exist\n"
+    )
+
+
+def test_the_job_summary_tables_each_measured_stage(tmp_path: Path) -> None:
+    reports = tmp_path / "diagnostics" / "measure"
+    reports.mkdir(parents=True)
+    (reports / "2-batch.json").write_text(
+        json.dumps(
+            {
+                "stage": "2-batch",
+                "total_peak_bytes": 2_500_000_000,
+                "containers": {"spark": 1_200_000_000, "trino": 1_500_000_000},
+                "duration_seconds": 42.5,
+                "longest_gap_seconds": 2.1,
+                "budget_bytes": 7_000_000_000,
+            }
+        )
+    )
+    summary = tmp_path / "summary.md"
+
+    run_step(
+        "e2e.yml",
+        "summary",
+        tmp_path,
+        script_env(tmp_path, GITHUB_STEP_SUMMARY=str(summary)),
+    )
+
+    assert summary.read_text() == (
+        "### Stage 2-batch: 2.5 GB of the 7 GB budget\n"
+        "\n"
+        "| Container | Peak memory (MB) |\n"
+        "| --- | ---: |\n"
+        "| spark | 1200 |\n"
+        "| trino | 1500 |\n"
+        "| **Total peak** | **2500** |\n"
+        "\n"
+        "42.5 s, longest gap between samples 2.1 s.\n"
+        "\n"
+    )
+
+
+def test_the_job_summary_tables_each_of_the_30_days(tmp_path: Path) -> None:
+    days = tmp_path / "tests" / "acceptance" / "long" / "build" / "days.jsonl"
+    days.parent.mkdir(parents=True)
+    days.write_text(
+        '{"logical_date": "2026-01-01", "seconds": 201.6, "archive_bytes": 52000000}\n'
+        '{"logical_date": "2026-01-02", "seconds": 12.2, "archive_bytes": null}\n'
+    )
+    summary = tmp_path / "summary.md"
+
+    run_step(
+        "long-run.yml",
+        "summary",
+        tmp_path,
+        script_env(tmp_path, GITHUB_STEP_SUMMARY=str(summary)),
+    )
+
+    assert summary.read_text() == (
+        "| Logical date | Seconds | State archive (MB) |\n"
+        "| --- | ---: | ---: |\n"
+        "| 2026-01-01 | 202 | 52 |\n"
+        "| 2026-01-02 | 12 | - |\n"
+    )
 
 
 def test_a_push_reruns_ci_and_a_label_change_does_not() -> None:
@@ -143,7 +407,7 @@ def test_a_manual_ci_run_passes_an_empty_label_list_to_both_label_checks() -> No
 
 
 @pytest.mark.parametrize("env", ENVS)
-def test_ci_deploys_an_env_only_with_its_label_and_only_after_e2e_passes(
+def test_ci_deploys_an_env_only_with_its_label_and_without_waiting_for_e2e(
     env: str,
 ) -> None:
     job = load(WORKFLOWS / "ci.yml")["jobs"][f"deploy-{env}"]
@@ -151,13 +415,13 @@ def test_ci_deploys_an_env_only_with_its_label_and_only_after_e2e_passes(
 
     assert job["uses"] == "$/.github/workflows/deploy-env.yml"
     assert job["with"]["env"] == env
-    assert {"e2e", "check-deploy-env-labels"} <= needs_of(job)
+    assert needs_of(job) == {"check-deploy-env-labels", "logical-date"}
     assert "needs.check-deploy-env-labels.outputs.labels" in condition
     assert f"['deploy-{env}']" in condition
     for other in set(ENVS) - {env}:
         assert f"'deploy-{other}'" not in condition
     assert "github.event.pull_request.labels" not in condition
-    # a status function in `if` would run the deploy after a failed or skipped e2e
+    # a status function in `if` would run the deploy after a failed `logical-date`
     for status in ("always()", "failure()", "cancelled()"):
         assert status not in condition
 
@@ -172,6 +436,11 @@ def test_a_pr_deploy_owns_the_lock_as_its_pr_and_never_releases_it(env: str) -> 
         == "refs/pull/${{ github.event.pull_request.number }}/merge"
     )
     assert job["with"].get("release_lock", False) is False
+
+
+def test_cd_runs_e2e_on_main_and_the_deploy_does_not_wait_for_it() -> None:
+    assert "e2e.yml" in called(WORKFLOWS, "cd.yml")
+    assert "e2e" not in needs_of(cd_deploy())
 
 
 def cd_deploy() -> dict[str, Any]:
@@ -427,6 +696,10 @@ def test_each_stage_is_one_arm_job_that_hands_its_volumes_to_the_next() -> None:
                 f"state-${{{{ inputs.env }}}}-{list(Stage)[index - 1].value}"
             ]
             assert "bake handoff load --from" in runs
+
+
+def test_a_deploy_reads_the_real_rates() -> None:
+    assert "ECB_SOURCE" not in (WORKFLOWS / "deploy-env.yml").read_text()
 
 
 def test_the_handoff_artifacts_live_a_day_and_the_final_state_a_week() -> None:

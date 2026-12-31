@@ -29,14 +29,15 @@ The repo is public from day one (free Actions and Pages). The early history will
 
 - Checked on 2026-12-11 for P0: arm64 images exist for every service; MinIO's community image is gone (RustFS instead); Debezium moved to `quay.io`; Docker Hub allows 100 anonymous pulls per 6 hours; an arm64 runner has 46 GB free before cleanup, x64 22 GB (53 GB after); the S3 backend works against S3-compatible stores on a best-effort basis; providers for Kafka, PostgreSQL and Grafana are maintained (Grafana 5.0 is a fresh major); Polaris has no usable Terraform provider; Iceberg 1.12.0 supports Flink 2.1 to 2.3 and Spark up to 4.1, not 4.3.
 - Still open for P0, with what the first pass on `backup/p0-foundations` found. Treat each as expected, not proven:
-    - RustFS refuses a second conditional PUT, so Terraform locking works: first pass found yes (its conformance suite passed against RustFS); reconfirm in PR 03 (the conditional PUT) and PR 04 (two Terraform operations blocking each other).
-    - Polaris on a fresh Postgres: first pass found its bootstrap fails until the `polaris_schema` schema exists, which Polaris 1.9.1 does not create; reconfirm in PR 05.
-    - RustFS's admin API for users and policies: first pass found it works through the `rustfs/rc` CLI (`rc admin user add`, `rc admin policy create`, `rc admin policy attach`), with idempotent reruns not tested; reconfirm in PR 06.
-    - RustFS STS with Polaris: first pass found `AssumeRole` works for a non-root store user with `sts:AssumeRole`, and RustFS enforces the session policy Polaris attaches; reconfirm in PR 06.
-    - Spark 4.1 with Polaris: first pass found it works through the Iceberg REST catalog with `iceberg-spark-runtime-4.1_2.13:1.12.0`, and Spark 3.5 was not needed; reconfirm in PR 07.
-    - Trino 484 on the store: first pass found its S3 file system switch is `fs.s3.enabled`, not `fs.native-s3.enabled`; reconfirm in PR 08.
+    - RustFS refuses a second conditional PUT, so Terraform locking works: first pass found yes (its conformance suite passed against RustFS); PR 03 confirmed the conditional PUT; reconfirm in PR 04 that two Terraform operations block each other.
     - GHCR packages pushed by the mirror are public: first pass found GitHub's REST API cannot change a package's visibility, so each package was set public by hand once after its first mirror run; reconfirm in PR 12.
     - SeaweedFS STS with its advanced IAM config (one Polaris blog post says it has none): first pass found it works, but only with a named role in that config, because SeaweedFS scopes an `AssumeRole` with no role ARN to a role named after the caller; SeaweedFS 4.57 passed every conformance item; reconfirm in PR 13.
+- Settled for P0 by the batch payments milestone:
+    - Polaris's bootstrap fails on a fresh Postgres until the `polaris_schema` schema exists, so the postgres leaf creates it.
+    - RustFS's admin API works through the `rc admin` commands, and a rerun changes nothing.
+    - RustFS STS works with Polaris, and a write outside the table's location is refused.
+    - Spark 4.1 works with Polaris through the Iceberg REST catalog.
+    - Trino's S3 file system switch is `fs.s3.enabled`.
 - Before P1: Polaris with Spark and Trino under load (the spike proves only the basics).
 - Before P1: the Airflow mapping. A DAG run triggered at 00:00 on 14 December must process logical date 13 December: the DAG uses a daily-interval timetable (`CronDataIntervalTimetable`, or `CronTriggerTimetable(..., interval=timedelta(days=1))`) and passes the date of its `data_interval_start`. A bare `@daily` or cron string gives a zero-width interval, so both `data_interval_start` and `logical_date` would be 14 December.
 - Before P1, time zones: ECB rates are dated in Frankfurt time and published about 16:00 CET, so check that the daily run starts after the day's rate is out. Late data lands by its UTC `created_at`. The scaler's time jitter stays within the UTC day. Time-of-day fraud features use local time, so merchants and customers need `tz`. Test SCD2 at the day boundary. Build `dim.date` on UTC days.
@@ -46,6 +47,19 @@ The repo is public from day one (free Actions and Pages). The early history will
 - Before P3: OpenLineage support for Flink, else a gap in the lineage graph.
 - Before P3: dbt MetricFlow's open-source licence and Trino support; else Cube Core.
 - Before P4: Feast offline store with Trino or Spark; the model-training tool's local footprint (see "Open questions").
+
+## Left over from the absorbed P0 seeds
+
+The batch payments milestone absorbed seeds 05 to 09, 11 and 14, whose files are deleted. These parts of them were not built or not decided:
+
+- From 05: the Postgres roles in Terraform `core`. The postgres leaf's `up` creates them today. They belong with PR 04.
+- From 07: whether e2e moves behind a label, since it now runs on every PR. Decide it with the job times of a full CI run.
+- From 07: Spark or a single-node writer for batch ingest. The ECB rates are about 30 rows a day, so PyIceberg or Polars would do for them (`docs/research/batch-language-choice.md`). Spark stays: it now lands the Postgres tables too.
+- From 08: the stage does not compare Trino's read with what Spark wrote; only the e2e and acceptance tests do.
+- From 09: DuckDB-WASM and Observable Plot on the page (ADR 0008). One build does not serve `/`, `/d/` and `/n/`: the base path is set per env at build time.
+- From 11: `p` in CI does not use `bake state` yet. Two `p` runs on consecutive logical dates, with the second starting from the first one's state, are still to prove. So is a missed date caught up one day at a time. PR 15 needs both.
+- From 11: the `github-release` backend is tested against a fake `gh`, never against a real release.
+- From 14: the image disk size and an idle measurement in the `bake measure` report.
 
 ## Open questions
 
@@ -57,9 +71,9 @@ Raised in the 2026-12-11 review (job market and feasibility), not yet decided:
 - pgvector instead of LanceDB.
 - Feast and Evidently: keep in P4, or move to stretch with real-time scoring on a plain Redis lookup.
 - Kubernetes (kind, two or three services) promoted from stretch to the end of P3, for platform roles.
-- Batch and streaming reconciliation. Flink is the fast lane and dbt the slow one over the same payments, but dbt reads `raw.oltp_*`, which Flink wrote, so a dropped or duplicated CDC event reaches `fact.payment` unchecked. Three checks, by phase:
+- Batch and streaming reconciliation. Flink is the fast lane and dbt the slow one over the same payments, but from P2 dbt reads the `raw.oltp_*` that Flink wrote (Spark writes them until then), so a dropped or duplicated CDC event reaches `fact.payment` unchecked. Three checks, by phase:
     - Source to raw (P2, or P3 with GX): per logical date, the OLTP Postgres row count and amount total against `raw.oltp_payments`. Proves "no double counting" for late data.
     - Stream against batch features (P4, with Feast): Flink's `mart.card_features` against dbt's recompute for the same day, to catch skew between serving and training.
-    - Authorisation against settlement (scope decision): the simulator also writes a daily acquirer settlement file, landed in batch and reconciled against the day's authorisations, the classic slow lane in payments. Adds a source, so decide before P1 plans `fact.settlement`.
+    - Authorisation against settlement: answered, not now. The batch payments milestone has no settlement file and no `fact.settlement`. If it comes back, the simulator writes a daily acquirer settlement file, landed in batch and reconciled against the day's authorisations.
 - Smaller adds from the review: `bake backfill <from> <to>`, an erasure scenario plus Trino access control and masked views, freshness and latency SLOs with alerts, Loki and Tempo, dbt slim CI, named supply-chain tools (Renovate, Trivy, SBOM, cosign), a cost page, a "start here" page that follows one fraud event.
 - Schema registry: Confluent Schema Registry (Confluent Community License) or an Apache-licensed one (Apicurio, Karapace). Folds into the P2 backup decision.

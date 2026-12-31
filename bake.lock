@@ -7,16 +7,21 @@ hash = "sha256:16899a8e660b2ab7b9d1d68bb6293ccfa8c80b100df39dddce1e132daa205a38"
 editable.extends = "    extends: [\"config:recommended\", \"abandonments:recommended\", \"schedule:weekly\"],\n"
 editable.repo = "    baseBranchPatterns: [\"develop\"],\n    // `bake update` owns Python, tool and action versions, and bake rewrites its managed workflows\n    enabledManagers: [\"custom.regex\", \"github-actions\"],\n    customManagers: [\n        {\n            customType: \"regex\",\n            description: \"Each component leaf's pinned images, as name:tag@digest\",\n            managerFilePatterns: [\"/(^|/)images\\\\.yaml$/\"],\n            matchStrings: [\n                \"(?<depName>[a-z0-9][a-z0-9._/-]*):(?<currentValue>[\\\\w.-]+)@(?<currentDigest>sha256:[a-f0-9]{64})\",\n            ],\n            datasourceTemplate: \"docker\",\n        },\n    ],\n    packageRules: [\n        {\n            description: \"From workflows, only the pinned runner label\",\n            matchManagers: [\"github-actions\"],\n            enabled: false,\n        },\n        {\n            matchManagers: [\"github-actions\"],\n            matchDatasources: [\"github-runners\"],\n            enabled: true,\n        },\n        {\n            description: \"Every pinned image in one weekly PR\",\n            matchManagers: [\"custom.regex\"],\n            groupName: \"pinned images\",\n        },\n        {\n            description: \"A new minor or major can break the proven version matrix, so it waits for a tick on the Dependency Dashboard\",\n            matchManagers: [\"custom.regex\"],\n            matchUpdateTypes: [\"minor\", \"major\"],\n            dependencyDashboardApproval: true,\n        },\n    ],\n"
 
+[managed-content.".github/settings.yml"]
+template = "bakelib.spaces.github_settings:github-settings.yml"
+hash = "sha256:c9c102823fbdd7c6073ed929dfabe30067f3cc9e503da2589c11a922ef6ffe28"
+editable.labels = "    - name: \"deploy-d\"\n      color: \"0E8A16\"\n      description: \"Deploy this PR's site to d on GitHub Pages\"\n    - name: \"deploy-n\"\n      color: \"1D76DB\"\n      description: \"Deploy this PR's site to n on GitHub Pages\"\n    - name: \"deploy-p\"\n      color: \"B60205\"\n      description: \"Deploy this PR's site to p on GitHub Pages (needs approval)\"\n"
+
 [managed-content.".github/workflows/cd.yml"]
 template = "bakelib.spaces.github_actions:cd.yml"
-hash = "sha256:3fce1f1d5ede69901af709a6d544e43fa040833073ef510ee2be9e4a8fc981a1"
+hash = "sha256:4eba5e8a1f7e148424f065a881af1a3d068057d460e4fc6edb50e30f4d8609a0"
 editable.pin_create_version_prefix_tags_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
 editable.pin_semantic_release_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
 editable.pin_zerv_versioning_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
 
 [managed-content.".github/workflows/ci.yml"]
 template = "bakelib.spaces.github_actions:ci.yml"
-hash = "sha256:5b7ef5a0624d5f94baebc81a526598228888c8012c325a6eeb4935300b6d6e89"
+hash = "sha256:fdeaeb1248a25b3b3b41bddb8101292439505b0a8872fd28d562fc3874a37316"
 editable.pin_check_deploy_env_labels_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
 editable.pin_check_pre_release_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
 editable.pin_tag_pre_release_wislertt_zerv = "7bcd0f17549c5bf67dcec0924592679622e0ace7 # v1.0.7"
@@ -42,8 +47,8 @@ editable.test_os = "ubuntu-latest"
 
 [managed-content.".gitignore"]
 template = "bakelib.spaces.base:gitignore"
-hash = "sha256:848922424d59efb127809c84f07241c8da9f850392e455c2d6ec507ffb5d5ed8"
-editable.repo = ".aws/\n"
+hash = "sha256:0b6c580bd3c11e3c1a274fee03b4cad561cf458f877bcd059a485ead789193c5"
+editable.repo = ".aws/\n.cache/\n.jars/\n.state/\n"
 
 [managed-content.".pre-commit-config.yaml"]
 template = "bakelib.spaces.git_hooks:pre-commit-config.yaml"

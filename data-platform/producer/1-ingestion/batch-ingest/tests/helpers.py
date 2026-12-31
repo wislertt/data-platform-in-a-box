@@ -1,4 +1,3 @@
-import configparser
 import os
 import subprocess
 import tempfile
@@ -6,7 +5,6 @@ import uuid
 from pathlib import Path
 
 LEAF = Path(__file__).parent.parent
-OBJECT_STORE_LEAF = LEAF.parents[2] / "undercurrents" / "platform" / "object-store"
 PROJECT = f"dpbox-test-{uuid.uuid4().hex[:6]}"
 # keeps test runs from rewriting the developer's own .aws/config
 LOCAL_AWS_CONFIG = Path(tempfile.gettempdir()) / f"{PROJECT}-aws" / "config"
@@ -16,9 +14,11 @@ AWS_CONFIG_ENV = {
 }
 
 
-def bake(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
+def bake(
+    *args: str, cwd: Path, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     """Run `bake` as a developer would, in the session's own Compose project and AWS config."""
-    env = {
+    own = {
         k: v
         for k, v in os.environ.items()
         if k not in ("VIRTUAL_ENV", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE")
@@ -28,7 +28,12 @@ def bake(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
         **AWS_CONFIG_ENV,
     }
     return subprocess.run(
-        ["bake", *args], cwd=cwd, env=env, capture_output=True, text=True, check=False
+        ["bake", *args],
+        cwd=cwd,
+        env=own | (env or {}),
+        capture_output=True,
+        text=True,
+        check=False,
     )
 
 
@@ -36,27 +41,3 @@ def bake_ok(*args: str, cwd: Path) -> str:
     result = bake(*args, cwd=cwd)
     assert result.returncode == 0, result.stdout + result.stderr
     return result.stdout + result.stderr
-
-
-def s3_endpoint() -> str:
-    """The endpoint the object store leaf's `up` wrote to the session's AWS config."""
-    config = configparser.ConfigParser()
-    config.read(LOCAL_AWS_CONFIG)
-    return config["default"]["endpoint_url"]
-
-
-def write_hello(
-    logical_date: str, loaded_at: str, bucket: str
-) -> subprocess.CompletedProcess[str]:
-    return bake(
-        "write-hello",
-        "--logical-date",
-        logical_date,
-        "--loaded-at",
-        loaded_at,
-        "--raw-bucket",
-        bucket,
-        "--s3-endpoint",
-        s3_endpoint(),
-        cwd=LEAF,
-    )

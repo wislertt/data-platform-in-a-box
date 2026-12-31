@@ -27,6 +27,9 @@ LOCAL_AWS_CONFIG = Path(tempfile.gettempdir()) / f"{new_project()}-aws" / "confi
 @dataclass(frozen=True)
 class StoreRun:
     project: str
+    s3_address: str
+    first_up: str
+    second_up: str
     s3: Any
     before_second_up: list[dict[str, Any]]
     after_second_up: list[dict[str, Any]]

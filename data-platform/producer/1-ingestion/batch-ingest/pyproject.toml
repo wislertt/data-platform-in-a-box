@@ -4,12 +4,19 @@ version = "0.0.0"
 description = "The batch ingestion team's jobs: each lands one logical date in the raw bucket over S3."
 classifiers = ["Private :: Do Not Upload"]
 requires-python = ">=3.15"
-dependencies = ["boto3>=1.40.0", "pyarrow>=26.0.1"]
+dependencies = [
+  "object-store",
+  "platform-kit",
+  "pyyaml>=6.0"
+]
 
 [dependency-groups]
 dev = [
   "bakefile[lib]>=0.0.156",
   "deptry>=0.24.0",
+  "polaris",
+  "postgres",
+  "pyiceberg[pyarrow]>=0.12.0",
   "pytest-cov>=7.0.0",
   "pytest>=9.0.2",
   "toml-sort>=0.24.3"
@@ -26,8 +33,25 @@ known_first_party = ["batch_ingest"]
 
 [tool.deptry.package_module_name_map]
 bakefile = ["bake", "bakelib"]
-boto3 = ["boto3", "botocore"]
+
+[tool.deptry.per_rule_ignores]
+# the Spark image brings it, and only the job inside it imports it
+DEP001 = ["ecb_rates", "land", "pyspark"]
 
 [tool.ruff.lint.isort]
 # so root `bake lint` and the leaf's own lint agree on the import groups
 known-first-party = ["batch_ingest"]
+
+[tool.ruff.per-file-target-version]
+# the Spark image runs the job on Python 3.10
+"src/batch_ingest/spark_job/*.py" = "py310"
+
+[tool.ty.analysis]
+# the Spark job imports its neighbours as the image finds them, beside the script
+allowed-unresolved-imports = ["ecb_rates", "land", "pyspark.**"]
+
+[tool.uv.sources]
+object-store = { path = "../../../undercurrents/platform/object-store", editable = true }
+platform-kit = { path = "../../../undercurrents/platform/platform-kit", editable = true }
+polaris = { path = "../../../undercurrents/platform/polaris", editable = true }
+postgres = { path = "../../../undercurrents/platform/postgres", editable = true }
