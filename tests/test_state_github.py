@@ -2,7 +2,9 @@
 
 import json
 import re
+import signal
 import subprocess
+from collections.abc import Generator
 from pathlib import Path
 
 import pytest
@@ -52,6 +54,14 @@ def three(gh: FakeGh, store: StateStore, tmp_path: Path) -> dict[str, bytes]:
         push(store, tmp_path, *DAYS[:3])
     assert gh.names() == NAMES[:3]
     return held(gh)
+
+
+@pytest.fixture
+def ctrl_c_works() -> Generator[None]:
+    """Let SIGINT raise KeyboardInterrupt, since a shell's background job starts with it ignored."""
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    yield
+    signal.signal(signal.SIGINT, before)
 
 
 def held(gh: FakeGh) -> dict[str, bytes]:
@@ -365,6 +375,7 @@ def test_a_lock_github_freed_without_an_answer_counts_as_freed(
     assert gh.names() == []
 
 
+@pytest.mark.usefixtures("ctrl_c_works")
 def test_ctrl_c_while_the_lock_is_freed_says_how_to_free_it(
     gh: FakeGh, store: StateStore, capfd: pytest.CaptureFixture[str]
 ) -> None:
@@ -716,3 +727,72 @@ def test_a_label_github_would_change_is_refused_with_the_core_running(
     assert code == 1
     assert docker.core_runs()
     assert gh.names() == []
+
+
+def test_a_delete_whose_outcome_is_unclear_says_to_look_before_a_retry(
+    docker: FakeDocker, gh: FakeGh, three: dict[str, bytes]
+) -> None:
+    gh.fail_on("DELETE", only=1)
+
+    code, output = state(docker, "rollback", "--yes")
+
+    assert code == 1
+    assert f"the delete of {NAMES[2]} may still finish" in output
+    assert "run `bake state list` before you retry" in output
+    assert held(gh) == three
+
+
+@pytest.mark.usefixtures("ctrl_c_works")
+def test_ctrl_c_while_a_snapshot_is_deleted_says_to_look_before_a_retry(
+    gh: FakeGh,
+    store: StateStore,
+    three: dict[str, bytes],
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    gh.fail_on("DELETE", "interrupt", only=1)
+
+    with pytest.raises(KeyboardInterrupt), store.locked():
+        store.rollback()
+
+    error = capfd.readouterr().err
+    assert f"the delete of {NAMES[2]} may still finish" in error
+    assert "run `bake state list` before you retry" in error
+    assert held(gh) == three
+
+
+@pytest.mark.parametrize(
+    ("args", "lock_delete", "result"),
+    [
+        (["push", "--label", DAYS[3]], 2, f"deleted {NAMES[0]}"),
+        (["pull"], 1, f"restored {NAMES[2]}"),
+    ],
+)
+def test_a_command_that_only_fails_to_free_its_lock_still_says_what_it_did(
+    docker: FakeDocker,
+    gh: FakeGh,
+    three: dict[str, bytes],
+    args: list[str],
+    lock_delete: int,
+    result: str,
+) -> None:
+    gh.fail_on("DELETE", only=lock_delete)
+
+    code, output = state(docker, *args)
+
+    assert code == 1
+    assert LOCK in gh.names()
+    assert result in output
+    assert len(three) == 3
+
+
+def test_a_reset_that_stops_part_way_lists_what_it_deleted(
+    docker: FakeDocker, gh: FakeGh, three: dict[str, bytes]
+) -> None:
+    gh.fail_on("DELETE", only=2)
+
+    code, output = state(docker, "reset", "--yes")
+
+    assert code == 1
+    assert [name for name in NAMES if f"deleted {name}" in output] == NAMES[:1]
+    assert gh.names() == NAMES[1:3]
+    assert len(three) == 3

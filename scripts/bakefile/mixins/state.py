@@ -85,8 +85,7 @@ class StateMixin(Bakebook):
                 planned = store.next_snapshot(label, accepted)
                 self.down(volumes=False)
                 save_volumes(project, Path(tmp), busybox_image(self.image_registry))
-                pushed = store.push(Path(tmp), planned, on_saved=_say_saved)
-        _say_each("deleted", pushed.deleted)
+                store.push(Path(tmp), planned, on_saved=_say_saved)
 
     @command(group_name="state", name="pull")
     def state_pull(self, any_project: AnyProject = False) -> None:
@@ -105,7 +104,7 @@ class StateMixin(Bakebook):
                     _say(NO_STATE)
                     return
                 load_volumes(project, Path(tmp), busybox_image(self.image_registry))
-        _say(f"restored {snapshot.name}")
+                _say(f"restored {snapshot.name}")
 
     @command(group_name="state", name="list")
     def state_list(self) -> None:
@@ -122,7 +121,7 @@ class StateMixin(Bakebook):
             shown = store.snapshots()[:1]
             if self._confirmed(store, shown, yes):
                 with store.locked():
-                    _say_each("deleted", store.rollback(shown))
+                    store.rollback(shown)
 
     @command(group_name="state", name="reset")
     def state_reset(self, yes: Yes = False) -> None:
@@ -132,12 +131,12 @@ class StateMixin(Bakebook):
             shown = store.snapshots()
             if self._confirmed(store, shown, yes):
                 with store.locked():
-                    _say_each("deleted", store.reset(shown))
+                    store.reset(shown)
 
     def _state_store(self) -> StateStore:
         env = self._env()
         backend = state_backend(self.state_backend, self.state_folder(env))
-        return StateStore(backend, env)
+        return StateStore(backend, env, on_deleted=_say_deleted)
 
     def _confirmed(self, store: StateStore, doomed: list[Snapshot], yes: bool) -> bool:
         """Whether to delete `doomed` now; otherwise name them, and exit 1 when `--yes` was missing."""
@@ -164,6 +163,5 @@ def _say_saved(snapshot: Snapshot) -> None:
     _say(f"saved {snapshot.name}")
 
 
-def _say_each(done: str, snapshots: list[Snapshot]) -> None:
-    for snapshot in snapshots:
-        _say(f"{done} {snapshot.name}")
+def _say_deleted(snapshot: Snapshot) -> None:
+    _say(f"deleted {snapshot.name}")

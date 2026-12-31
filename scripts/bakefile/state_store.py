@@ -142,10 +142,16 @@ def state_backend(name: BackendName, folder: Path) -> StateBackend:
 
 
 class StateStore:
-    """The snapshots of one environment on a backend."""
+    """The snapshots of one environment on a backend; `on_deleted` is called after each delete."""
 
-    def __init__(self, backend: StateBackend, env: str) -> None:
+    def __init__(
+        self,
+        backend: StateBackend,
+        env: str,
+        on_deleted: Callable[[Snapshot], None] = lambda _: None,
+    ) -> None:
         self._backend = backend
+        self._on_deleted = on_deleted
         self._env = env
         self._pattern = re.compile(
             rf"state-{re.escape(env)}-([0-9]{{6}})-{LABEL.pattern}\.tar\.gz"
@@ -254,6 +260,7 @@ class StateStore:
         """Delete `snapshots`, oldest first, so a delete that fails part way leaves the newest."""
         for snapshot in reversed(snapshots):
             self._backend.delete(snapshot.name)
+            self._on_deleted(snapshot)
         return snapshots
 
 

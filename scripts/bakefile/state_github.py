@@ -110,7 +110,18 @@ class GitHubReleaseBackend:
         """None: reading `name` needs a download."""
 
     def delete(self, name: str) -> None:
-        self._delete(self._asset(name, self._assets_while_locked()))
+        asset = self._asset(name, self._assets_while_locked())
+        unclear = (
+            f"the delete of {name} may still finish;"
+            " run `bake state list` before you retry"
+        )
+        try:
+            self._delete(asset)
+        except StateError as error:
+            raise StateError(f"{error}\n{unclear}") from error
+        except BaseException:
+            console.error(unclear, markup=False)
+            raise
 
     def _take_lock(self) -> _Asset:
         try:
@@ -226,8 +237,7 @@ class GitHubReleaseBackend:
                 there = self._holds(asset)
             except StateError as unread:
                 raise StateError(
-                    f"{error}\n{unread}\n{asset.name} may be gone; look at the release"
-                    f" {TAG} of {self._repo} before you delete again"
+                    f"{error}\n{unread}\n{asset.name} may be gone"
                 ) from error
             if there:
                 raise
