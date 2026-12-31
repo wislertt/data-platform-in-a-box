@@ -60,10 +60,8 @@ name = "batch-ingest"
 version = "0.0.0"
 source = { editable = "." }
 dependencies = [
-    { name = "boto3" },
     { name = "object-store" },
     { name = "platform-kit" },
-    { name = "pyarrow" },
     { name = "pyyaml" },
 ]
 
@@ -81,10 +79,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "boto3", specifier = ">=1.40.0" },
     { name = "object-store", editable = "../../../undercurrents/platform/object-store" },
     { name = "platform-kit", editable = "../../../undercurrents/platform/platform-kit" },
-    { name = "pyarrow", specifier = ">=26.0.1" },
     { name = "pyyaml", specifier = ">=6.0" },
 ]
 

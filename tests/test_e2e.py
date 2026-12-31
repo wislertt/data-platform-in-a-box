@@ -56,7 +56,7 @@ class Chain:
         self.trino_url = TRINO_URL
         self.failing: dict[str, BaseException] = {}
         self.running: tuple[str, ...] = ()
-        self.principal = "sa-dbt"
+        self.principal = "sa-trino"
         self.lock = root / "p-query-trino.lock"
         self.locked: dict[str, bool] = {}
         compose_files = stages.compose_files
@@ -130,6 +130,11 @@ def chain(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Chain:
     return Chain(monkeypatch, tmp_path)
 
 
+def trino_stop(running: tuple[str, ...]) -> list[str]:
+    """The stop of the Trino `5-site` starts when none of `running` is one."""
+    return [] if "trino" in running else ["trino down"]
+
+
 STOPS = pytest.mark.parametrize(
     ("running", "stops"),
     [
@@ -153,7 +158,7 @@ def test_the_run_starts_the_core_and_stops_only_what_was_down(
     chain.run(*running)
 
     assert chain.commands[0] == "bake up"
-    assert chain.stops == stops
+    assert chain.stops == trino_stop(running) + stops
     assert chain.commands[-len(stops) :] == stops
 
 
@@ -168,7 +173,8 @@ def test_a_failed_start_or_stage_stops_the_same_and_keeps_its_exit_code(
         chain.run(*running)
 
     assert raised.value.exit_code == 7
-    assert chain.stops == stops
+    own = trino_stop(running) if failing == "site build" else []
+    assert chain.stops == own + stops
 
 
 @pytest.mark.parametrize("others", [(), ("trino",)])
@@ -178,7 +184,7 @@ def test_a_core_already_up_is_neither_started_nor_stopped(
     chain.run(*CORE, *others)
 
     assert "bake up" not in chain.commands
-    assert chain.stops == []
+    assert chain.stops == trino_stop(others)
 
 
 def test_a_core_leaf_without_a_service_yet_counts_as_up(
@@ -201,7 +207,7 @@ def test_a_failed_stop_keeps_the_first_error_and_still_stops_the_other_leaves(
         chain.run("store")
 
     assert raised.value.exit_code == 7
-    assert chain.stops == ["polaris down", "postgres down"]
+    assert chain.stops == ["trino down", "polaris down", "postgres down"]
     assert "the run failed first" in capsys.readouterr().err
 
 
@@ -212,11 +218,11 @@ def test_a_failed_stop_fails_a_run_that_passed(chain: Chain) -> None:
         chain.run("store")
 
     assert raised.value.exit_code == 3
-    assert chain.stops == ["polaris down", "postgres down"]
+    assert chain.stops == ["trino down", "polaris down", "postgres down"]
 
 
+SITE_COMMANDS = ["trino up", "site export", "trino down", "site build"]
 BATCH_JOBS = [
-    "batch-ingest write-hello",
     "payments-service simulate",
     "batch-ingest land-oltp",
     "batch-ingest land-ecb",
@@ -241,7 +247,7 @@ def test_the_batch_stage_lands_the_day_then_builds_it_on_a_trino_of_its_own(
         "dbt build-day",
         "trino down",
     ]
-    _, simulate, land_oltp, land_ecb, up, _, build_day, _ = chain.commands
+    simulate, land_oltp, land_ecb, up, _, build_day, _ = chain.commands
     loaded_at = options(land_oltp)["--loaded-at"]
     day = {"--logical-date": "2026-01-01"}
     assert options(simulate) == day | {"--seed": "42"}
@@ -272,7 +278,7 @@ def test_the_seed_and_the_ecb_source_reach_their_jobs(
 
     chain.run(*CORE, stage=Stage.batch)
 
-    _, simulate, _, land_ecb, *_ = chain.commands
+    simulate, _, land_ecb, *_ = chain.commands
     assert options(simulate)["--seed"] == "7"
     assert options(land_ecb)["--source"] == passed.format(cwd=tmp_path.resolve())
 
@@ -301,6 +307,7 @@ def test_an_empty_address_is_refused_before_dbt_builds_on_duckdb(
 
 
 def test_the_batch_stage_leaves_a_trino_that_was_running(chain: Chain) -> None:
+    chain.principal = "sa-dbt"
     chain.run(*CORE, "trino", stage=Stage.batch)
 
     assert chain.names() == [*BATCH_JOBS, "trino address", "dbt build-day"]
@@ -309,8 +316,6 @@ def test_the_batch_stage_leaves_a_trino_that_was_running(chain: Chain) -> None:
 def test_a_trino_of_another_principal_is_refused_before_anything_runs(
     chain: Chain, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    chain.principal = "sa-trino"
-
     with pytest.raises(typer.Exit) as raised:
         chain.run(*CORE, "trino", stage=Stage.batch)
 
@@ -336,6 +341,7 @@ def test_a_failure_or_ctrl_c_still_stops_the_trino_the_stage_started(
 
 
 def test_a_failed_build_leaves_a_trino_that_was_running(chain: Chain) -> None:
+    chain.principal = "sa-dbt"
     chain.failing = {"dbt build-day": typer.Exit(7)}
 
     with pytest.raises(typer.Exit):
@@ -364,3 +370,57 @@ def test_no_query_can_stop_trino_under_the_batch_stage(chain: Chain) -> None:
     chain.run(*CORE, stage=Stage.batch)
 
     assert all(chain.locked.values())
+
+
+def test_the_site_stage_exports_on_a_trino_of_its_own_then_builds_without_it(
+    chain: Chain,
+) -> None:
+    chain.run(*CORE)
+
+    assert chain.names() == SITE_COMMANDS
+    up, export, _, build = chain.commands
+    assert options(up) == {"--principal": "sa-trino"}
+    location = {
+        "--exp-bucket": "bkt-d-pay-exp-site-k3f9",
+        "--s3-endpoint": "http://store:9000",
+        "--network": "p_default",
+    }
+    assert options(export) == location | {"--trino-url": "http://trino:8080"}
+    built = options(build)
+    assert built.pop("--out").endswith("data-platform/consumer/site/build/p")
+    assert built == location
+    assert chain.locked[up] and chain.locked[export] and chain.locked["trino down"]
+
+
+def test_the_site_stage_leaves_a_trino_that_was_running(chain: Chain) -> None:
+    chain.run(*CORE, "trino")
+
+    assert chain.names() == ["site export", "site build"]
+
+
+def test_the_site_stage_refuses_a_trino_of_another_principal(
+    chain: Chain, capsys: pytest.CaptureFixture[str]
+) -> None:
+    chain.principal = "sa-dbt"
+
+    with pytest.raises(typer.Exit) as raised:
+        chain.run(*CORE, "trino")
+
+    assert raised.value.exit_code == 1
+    assert chain.commands == []
+    assert "running as sa-dbt, not sa-trino" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("failing", ["trino up", "site export"])
+@pytest.mark.parametrize("error", [typer.Exit(7), KeyboardInterrupt()], ids=type)
+def test_a_failed_export_or_ctrl_c_stops_trino_and_builds_nothing(
+    chain: Chain, failing: str, error: BaseException
+) -> None:
+    chain.failing = {failing: error}
+
+    with pytest.raises(type(error)) as raised:
+        chain.run(*CORE)
+
+    assert raised.value is error
+    assert chain.stops == ["trino down"]
+    assert "site build" not in chain.names()

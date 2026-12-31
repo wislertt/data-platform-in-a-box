@@ -278,8 +278,8 @@ class BaseRootBakebook(
         return True
 
     @contextmanager
-    def _trino_up(self, project: str, principal: str) -> Generator[str]:
-        """The URL of a Trino running as `principal`: one already up, or one started here and stopped afterwards."""
+    def _trino_running(self, project: str, principal: str) -> Generator[None]:
+        """A Trino running as `principal`: one already up, or one started here and stopped afterwards."""
         already_up = self._trino_runs_as(project, principal)
         stops: list[Callable[[], object]] = (
             [] if already_up else [partial(self._run_leaf, TRINO_LEAF, "down")]
@@ -287,6 +287,12 @@ class BaseRootBakebook(
         with stopped_afterwards(stops):
             if not already_up:
                 self._run_leaf(TRINO_LEAF, "up", "--principal", principal)
+            yield
+
+    @contextmanager
+    def _trino_up(self, project: str, principal: str) -> Generator[str]:
+        """`_trino_running`, with the URL on this computer that reaches it."""
+        with self._trino_running(project, principal):
             address = self.ctx.run(
                 ["bake", "-C", str(TRINO_LEAF), "address"],
                 env=self._leaf_env(TRINO_LEAF),

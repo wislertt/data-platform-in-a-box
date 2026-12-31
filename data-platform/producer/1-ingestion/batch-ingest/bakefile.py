@@ -14,7 +14,6 @@ from platform_kit.compose import current_project, env_code, service_running
 from platform_kit.images import write_env
 
 from batch_ingest.ecb import DEFAULT_SOURCE, EcbError, day_file, raw_store
-from batch_ingest.hello import s3_client, write_hello
 from batch_ingest.jars import JarError, fetch_jars, load_jars
 from batch_ingest.spark import PIN_FILE, SparkCompose
 
@@ -48,24 +47,6 @@ class BaseBatchIngestBakebook(EnvBakebook[GcpLandingZoneEnv], PythonSpace):
     object_store: str = DEFAULT_OBJECT_STORE
     # where the Spark job's jars are kept between runs
     spark_jars_dir: Path = LEAF / ".jars"
-
-    @command()
-    def write_hello(
-        self,
-        logical_date: LogicalDate,
-        loaded_at: LoadedAt,
-        raw_bucket: Annotated[str, typer.Option(help="The raw bucket's full name")],
-        s3_endpoint: Annotated[str, typer.Option(help="The store's S3 endpoint URL")],
-    ) -> None:
-        """Land the hello row of one logical date in the raw bucket, unless that day already has one."""
-        day, loaded = _run_inputs(logical_date, loaded_at)
-        try:
-            wrote = write_hello(s3_client(s3_endpoint), raw_bucket, day, loaded)
-        except ClientError as error:
-            console.error(str(error), markup=False)
-            raise typer.Exit(1) from error
-        verb = "wrote" if wrote else "kept the existing"
-        console.echo(f"{verb} hello row for {day} in {raw_bucket}", highlight=False)
 
     @command()
     def land_oltp(self, logical_date: LogicalDate, loaded_at: LoadedAt) -> None:

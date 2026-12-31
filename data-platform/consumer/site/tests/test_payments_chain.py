@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import boto3
 import pytest
@@ -24,6 +25,7 @@ REPO = LEAF.parents[2]
 TRINO_LEAF = REPO / "data-platform" / "undercurrents" / "platform" / "trino"
 EXP_BUCKET = bucket_name("d", Bucket("exp", "site"), load_platform_config())
 BASE = "/prefix/d/"
+EXPORT = "exp__payment_daily.parquet"
 RISKS = ("low", "medium", "high")
 DAYS = 10_000
 
@@ -42,7 +44,7 @@ INSERT = f"""insert into mart.payment_daily
 
 @dataclass(frozen=True)
 class Stack:
-    """A Compose project of the test's own, with the core up and the hello page's export made."""
+    """A Compose project of the test's own, with the core up."""
 
     project: str
     folder: Path
@@ -74,11 +76,11 @@ class Stack:
         out = str(self.folder / "out.json")
         self.bake_ok("query", "trino", "--sql", statement, "--out", out, cwd=REPO)
 
-    def export_payments(self) -> tuple[int, str]:
-        """The leaf's `export-payments` while Trino runs as `sa-trino`."""
+    def export(self) -> tuple[int, str]:
+        """The leaf's `export` while Trino runs as `sa-trino`."""
         self.bake_ok("up", "--principal", "sa-trino", cwd=TRINO_LEAF)
         try:
-            return self.bake("export-payments", "--trino-url", "http://trino:8080", *self.location())  # fmt: skip
+            return self.bake("export", "--trino-url", "http://trino:8080", *self.location())  # fmt: skip
         finally:
             self.bake_ok("down", cwd=TRINO_LEAF)
 
@@ -92,21 +94,24 @@ class Stack:
         """Build the site and give its folder and the payments page."""
         out = LEAF / "build" / self.project
         self.bake_ok("build", *self.location(), "--out", str(out))
-        return out, (out / "payments" / "index.html").read_text()
+        return out, (out / "index.html").read_text()
 
-    def exported_keys(self) -> list[str]:
+    def exp_bucket(self) -> Any:
+        """The exp bucket, reached from the host with the store's `sa-site` keys."""
         config = configparser.ConfigParser()
         config.read(self.settings["AWS_CONFIG_FILE"])
         profile = config["profile sa-site"]
-        s3 = boto3.client(
+        return boto3.resource(
             "s3",
             endpoint_url=profile["endpoint_url"],
             aws_access_key_id=profile["aws_access_key_id"],
             aws_secret_access_key=profile["aws_secret_access_key"],
             region_name=profile["region"],
-        )
-        listed = s3.list_objects_v2(Bucket=EXP_BUCKET)
-        return sorted(item["Key"] for item in listed.get("Contents", []))
+        ).Bucket(EXP_BUCKET)
+
+    def exported(self) -> dict[str, str]:
+        """Each object in the exp bucket, by its key, with its ETag."""
+        return {item.key: item.e_tag for item in self.exp_bucket().objects.all()}
 
 
 @pytest.fixture(scope="module")
@@ -125,7 +130,6 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
     stack = Stack(project, folder, settings)
     try:
         stack.bake_ok("up", cwd=REPO)
-        stack.bake_ok("e2e", "--logical-date", "2026-01-01", cwd=REPO)
         yield stack
     finally:
         # also removes a Trino a failed test left
@@ -138,13 +142,21 @@ def test_an_empty_mart_exits_1_with_a_clear_message_and_writes_nothing(
 ) -> None:
     stack.sql(CREATE)
 
-    code, printed = stack.export_payments()
+    code, printed = stack.export()
 
     assert code == 1, printed
     assert "mart.payment_daily is empty" in printed
-    assert stack.exported_keys() == ["exp__hello.parquet"]
-    _, page = stack.build()
-    assert "No payments have been exported yet." in page
+    assert stack.exported() == {}
+
+
+def test_a_missing_export_fails_the_build_and_names_it(stack: Stack) -> None:
+    code, printed = stack.bake(
+        "build", *stack.location(), "--out", str(LEAF / "build" / stack.project)
+    )
+
+    assert code != 0
+    assert "no export at" in printed
+    assert EXPORT in printed
 
 
 def test_the_page_equals_the_inserted_rows_to_the_cent_over_many_trino_pages(
@@ -152,14 +164,14 @@ def test_the_page_equals_the_inserted_rows_to_the_cent_over_many_trino_pages(
 ) -> None:
     stack.sql(INSERT)
 
-    code, printed = stack.export_payments()
+    code, printed = stack.export()
 
     assert code == 0, printed
     exported = re.search(r"exported (\d+) rows .*?in (\d+) result pages", printed)
     assert exported, printed
     assert int(exported[1]) == DAYS * len(RISKS)
     assert int(exported[2]) > 1
-    assert stack.exported_keys() == ["exp__hello.parquet", "exp__payment_daily.parquet"]
+    assert list(stack.exported()) == [EXPORT]
 
     out, page = stack.build()
     expected = {

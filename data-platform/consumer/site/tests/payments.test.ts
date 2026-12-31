@@ -167,6 +167,9 @@ test("a failed export leaves the old file in place", async () => {
     assert.deepEqual(await readFile(file), old)
 })
 
-test("with no export there is nothing to read", async () => {
-    assert.equal(await readPayments(path.join(folder, "absent.parquet")), undefined)
+test("a missing export is an error that names it", async () => {
+    await assert.rejects(
+        readPayments(path.join(folder, "absent.parquet")),
+        /no export at .*absent\.parquet/
+    )
 })

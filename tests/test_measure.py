@@ -22,6 +22,8 @@ from scripts.bakefile.stages import Stage
 from tests.helpers import REPO, loaded_bakebook, run_bake
 
 MB = 1_000_000
+# what stage `5-site` runs when no Trino is up
+SITE_STAGE = ["trino up", "site export", "trino down", "site build"]
 # Compose project `p` with its core running, one container per service
 RUNNING = """case "$1 $2" in
 "compose --project-name") printf 'store\\npostgres\\npolaris\\n' ;;
@@ -318,7 +320,7 @@ def test_a_stage_within_budget_runs_and_writes_every_field(
 ) -> None:
     measured.run(budget)
 
-    assert measured.commands == ["site export", "site build"]
+    assert measured.commands == SITE_STAGE
     written = measured.written()
     assert isinstance(written.pop("duration_seconds"), float)
     assert isinstance(written.pop("longest_gap_seconds"), float)
@@ -389,7 +391,7 @@ def test_a_dry_run_takes_no_sample_and_writes_nothing(measured: Measure) -> None
 
     measured.run()
 
-    assert measured.commands == ["site export", "site build"]
+    assert measured.commands == SITE_STAGE
     assert not calls.exists()
     assert not measured.out.exists()
 
@@ -413,6 +415,7 @@ def test_bake_keeps_the_stage_s_output_and_exit_code(tmp_path: Path) -> None:
     aws_config = tmp_path / "aws-config"
     aws_config.write_text(
         "[default]\naws_access_key_id=a\naws_secret_access_key=b\nregion=c\n"
+        "[profile sa-site]\naws_access_key_id=d\naws_secret_access_key=e\nregion=c\n"
     )
     env = {
         "ENV": "d",

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Annotated
 import typer
 import yaml
 from bake import Bakebook, command, console
-from object_store import IN_NETWORK_S3_ENDPOINT, S3_SERVICE, StoreCompose, get_store
+from object_store import IN_NETWORK_S3_ENDPOINT, S3_SERVICE
 from platform_kit.compose import Env, project_network
 from platform_kit.images import compose_files
 from platform_kit.naming import Bucket, bucket_name, load_platform_config
@@ -33,6 +33,7 @@ CORE_SERVICES = {
     POSTGRES_LEAF: "postgres",
     POLARIS_LEAF: "polaris",
 }
+IN_NETWORK_TRINO_URL = "http://trino:8080"
 
 
 class Stage(StrEnum):
@@ -111,27 +112,14 @@ def stage_leaf_commands(
     *,
     env: Env,
     project: str,
-    object_store: str,
     simulator_seed: int,
     ecb_source: str,
 ) -> Iterator[tuple[Path, *tuple[str, ...]]]:
-    """Each leaf command `stage` runs without Trino, in order: the leaf, then its arguments."""
-    config = load_platform_config()
-    raw_bucket = bucket_name(env, Bucket("raw"), config)
+    """Each leaf command `stage` runs besides Trino's and dbt's, in order: the leaf, then its arguments."""
     match stage:
         case Stage.batch:
-            compose = StoreCompose(project, get_store(object_store))
             logical_date = ["--logical-date", day.isoformat()]
             run_inputs = [*logical_date, "--loaded-at", loaded_at.isoformat()]
-            yield (
-                BATCH_INGEST_LEAF,
-                "write-hello",
-                *run_inputs,
-                "--raw-bucket",
-                raw_bucket,
-                "--s3-endpoint",
-                f"http://{compose.s3_address()}",
-            )
             seed = ["--seed", str(simulator_seed)]
             yield (PAYMENTS_SERVICE_LEAF, "simulate", *logical_date, *seed)
             yield (BATCH_INGEST_LEAF, "land-oltp", *run_inputs)
@@ -140,13 +128,14 @@ def stage_leaf_commands(
         case Stage.site:
             export_location = [
                 "--exp-bucket",
-                bucket_name(env, Bucket("exp", "site"), config),
+                bucket_name(env, Bucket("exp", "site"), load_platform_config()),
                 "--s3-endpoint",
                 IN_NETWORK_S3_ENDPOINT,
                 "--network",
                 project_network(project),
             ]
-            yield (SITE_LEAF, "export", "--raw-bucket", raw_bucket, *export_location)
+            trino_url = ["--trino-url", IN_NETWORK_TRINO_URL]
+            yield (SITE_LEAF, "export", *trino_url, *export_location)
             yield (
                 SITE_LEAF,
                 "build",
@@ -164,13 +153,15 @@ class ChainSettings(Bakebook):
     ecb_source: str = ""
 
     if TYPE_CHECKING:
-        object_store: str
 
         def down(self, volumes: bool = False) -> None: ...
         def _env(self) -> Env: ...
         def _project(self) -> str: ...
         def _run_leaf(self, leaf: Path, *args: str) -> None: ...
         def _trino_reserved(
+            self, project: str, principal: str
+        ) -> AbstractContextManager[None]: ...
+        def _trino_running(
             self, project: str, principal: str
         ) -> AbstractContextManager[None]: ...
         def _trino_up(
@@ -200,31 +191,31 @@ class ChainSettings(Bakebook):
         with self._core_up(project):
             for current in stages_to_run(stage):
                 console.echo(f"stage {current.value}", highlight=False)
-                run_jobs = partial(self._run_jobs, current, day, loaded_at, project)
+                commands = stage_leaf_commands(
+                    current,
+                    day,
+                    loaded_at,
+                    env=self._env(),
+                    project=project,
+                    simulator_seed=self.simulator_seed,
+                    ecb_source=self.ecb_source,
+                )
                 match current:
                     case Stage.batch:
                         with self._trino_reserved(project, "sa-dbt"):
-                            run_jobs()
+                            for leaf, *args in commands:
+                                self._run_leaf(leaf, *args)
                             # Spark has exited: the two together would not fit in memory
                             with self._trino_up(project, "sa-dbt") as url:
                                 self._build_day(day, loaded_at, url)
                     case Stage.site:
-                        run_jobs()
-
-    def _run_jobs(
-        self, stage: Stage, day: date, loaded_at: datetime, project: str
-    ) -> None:
-        for leaf, *args in stage_leaf_commands(
-            stage,
-            day,
-            loaded_at,
-            env=self._env(),
-            project=project,
-            object_store=self.object_store,
-            simulator_seed=self.simulator_seed,
-            ecb_source=self.ecb_source,
-        ):
-            self._run_leaf(leaf, *args)
+                        export, build = commands
+                        with (
+                            self._trino_reserved(project, "sa-trino"),
+                            self._trino_running(project, "sa-trino"),
+                        ):
+                            self._run_leaf(*export)
+                        self._run_leaf(*build)
 
     def _build_day(self, day: date, loaded_at: datetime, trino_url: str) -> None:
         run_inputs = [

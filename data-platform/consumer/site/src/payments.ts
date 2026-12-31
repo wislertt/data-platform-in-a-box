@@ -81,14 +81,14 @@ export async function exportPayments(
     return { rows: rows.length, pages }
 }
 
-/** The page's numbers from the export at `source`, or undefined when there is no export. */
-export async function readPayments(source: string, s3?: S3): Promise<PaymentsSummary | undefined> {
+/** The page's numbers from the export at `source`. */
+export async function readPayments(source: string, s3?: S3): Promise<PaymentsSummary> {
     const db = await connect(s3)
     try {
         const read = async (sql: string) => (await db.runAndReadAll(sql)).getRowObjectsJson()
         // the `*` makes DuckDB list the bucket: a plain s3 path counts as found whether it is there or not
         if ((await read(`select file from glob('${source}*')`)).length === 0) {
-            return undefined
+            throw new Error(`no export at ${source}: run \`export\` before \`build\``)
         }
         const from = `from read_parquet('${source}')`
         const [total] = await read(
