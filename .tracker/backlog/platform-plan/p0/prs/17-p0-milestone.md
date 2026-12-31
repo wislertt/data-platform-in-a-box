@@ -2,9 +2,9 @@
 
 Status: needs-triage
 
-Blocked by: 09, 12, 13, 14, 15
+Blocked by: 12, 13, 15
 
-**Goal:** P0 reaches `main` once the real chain has replaced every stub.
+**Goal:** P0 reaches `main` with the payments chain.
 
 **Demo:** `develop` squash-merges into `main` as `v0.1.0`; the push deploys `d`, `n` and `p`, and the next daily run advances `p`.
 
@@ -18,5 +18,5 @@ Blocked by: 09, 12, 13, 14, 15
 
 **Acceptance:**
 
-- [ ] The cut line holds: the hello site deployed to `d`, `n` and `p` from a staged run with state carried between two runs.
+- [ ] The cut line holds: the payments page deployed to `d`, `n` and `p` from a staged run with state carried between two runs.
 - [ ] The daily schedule runs from `main` and advances `p` by one logical date.

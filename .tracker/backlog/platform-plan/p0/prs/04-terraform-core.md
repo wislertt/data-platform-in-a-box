@@ -4,6 +4,8 @@ Status: needs-triage
 
 Blocked by: 03
 
+Skipped for now: the object store leaf's `up` creates the buckets, so nothing waits for this PR.
+
 **Goal:** Buckets provisioned by Terraform against the object store, with Terraform's own state in the store.
 
 **Demo:** `bake up` creates every bucket; a second `bake up` shows an empty plan.
@@ -17,9 +19,9 @@ Blocked by: 03
 
 **Decided:**
 
-- Terraform is the one source of resource names. Its config holds the business unit code and the bucket suffix, builds every bucket name and outputs it. `bake` reads `terraform output -json` and hands the names to jobs, as it does from P0 PR 16. `platform.yaml`, `object_store/naming.py` and the object store leaf's bucket creation are deleted. The name format tests move to a Terraform test or a check on the outputs.
+- Terraform is the one source of resource names. Its config holds the business unit code and the bucket suffix, builds every bucket name and outputs it. `bake` reads `terraform output -json` and hands the names to jobs, as it does from P0 PR 16. `platform.yaml`, `platform_kit/naming.py` and the object store leaf's bucket creation are deleted. The name format tests move to a Terraform test or a check on the outputs.
 
-**Leaves out:** Postgres roles (PR 05), store users and STS (PR 06).
+**Leaves out:** store users and STS, which the object store leaf creates.
 
 **Acceptance:**
 
