@@ -9,7 +9,7 @@ from bake import Bakebook, command, console
 
 from scripts.bakefile.errors import exit_on_error
 from scripts.bakefile.measure import DockerProbe, SamplingError, measure
-from scripts.bakefile.stages import Stage
+from scripts.bakefile.stages import Orchestrator, Stage
 
 # the memory one stage of the chain may use, on a CI runner or a laptop
 BUDGET_BYTES = 7_000_000_000
@@ -21,7 +21,12 @@ class MeasureMixin(Bakebook):
     if TYPE_CHECKING:
 
         def _project(self) -> str: ...
-        def e2e(self, logical_date: str, stage: Stage | None = None) -> None: ...
+        def e2e(
+            self,
+            logical_date: str,
+            stage: Stage | None = None,
+            orchestrator: Orchestrator = Orchestrator.bake,
+        ) -> None: ...
 
     @command(name="measure")
     def measure_stage(

@@ -25,7 +25,7 @@ How this repo extends bake (the `bakefile` package: the `bake` CLI and the `bake
 - `bake leaf new data-platform/<group>/<name> --description ...` creates a Python leaf and prints the steps left by hand.
 - The root lists every leaf in `CORE_LEAVES` or `JOB_LEAVES` in `bakefile.py`; `root_bakebook()` passes them to `MetaBakebook` as `sub_bakebooks`, at construction, because class attributes fail ruff `RUF012` and pydantic.
 - The root's `_before_foreach` hook runs `uv sync` in a leaf with no `.venv`, since bake's own first-use sync cannot import the leaf's package in the same process. `_run_leaf` does the same for a single leaf.
-- `bake foreach update` updates the project dependencies of each Python leaf. `data-platform/consumer/site` has no `update` command: raise its npm packages and its `images.yaml` by hand.
+- `bake foreach update` updates the project dependencies of each Python leaf but `data-platform/generation/payments-service` and `data-platform/undercurrents/orchestration`: raise their packages and images by hand. `data-platform/consumer/site` has no `update` command: raise its npm packages and its `images.yaml` by hand.
 - A leaf with no `pyproject.toml` (`data-platform/consumer/site`) runs in the root's environment, so root `ruff`, `ty` and `deptry` check it.
 
 ## Managed files

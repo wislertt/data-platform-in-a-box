@@ -52,6 +52,7 @@ from scripts.bakefile.locations import (
     BATCH_INGEST_LEAF,
     DBT_LEAF,
     OBJECT_STORE_LEAF,
+    ORCHESTRATION_LEAF,
     PAYMENTS_SERVICE_LEAF,
     PLATFORM_KIT_LEAF,
     REPO,
@@ -84,6 +85,7 @@ JOB_LEAVES = [
     TRINO_LEAF,
     PAYMENTS_SERVICE_LEAF,
     DBT_LEAF,
+    ORCHESTRATION_LEAF,
 ]
 
 
@@ -309,7 +311,8 @@ class BaseRootBakebook(
 def root_bakebook[B: BaseRootBakebook](cls: type[B]) -> B:
     leaves = CORE_LEAVES + JOB_LEAVES
     # no `update` there: their packages and images are raised by hand
-    updated = [str(x) for x in leaves if x not in (SITE_LEAF, PAYMENTS_SERVICE_LEAF)]
+    by_hand = (SITE_LEAF, PAYMENTS_SERVICE_LEAF, ORCHESTRATION_LEAF)
+    updated = [str(x) for x in leaves if x not in by_hand]
     return cls(
         sub_bakebooks=list(map(str, leaves)),
         foreach_commands={

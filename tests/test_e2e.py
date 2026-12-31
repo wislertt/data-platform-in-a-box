@@ -1,6 +1,8 @@
 """`bake e2e`: the stage list, and stopping only what the run started; no Docker."""
 
 import fcntl
+import json
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -9,9 +11,15 @@ from typing import Any
 
 import pytest
 import typer
+from platform_kit.compose import current_project, env_code
 
 from scripts.bakefile import stages
-from scripts.bakefile.stages import CORE_SERVICES, Stage, stages_to_run
+from scripts.bakefile.stages import (
+    CORE_SERVICES,
+    Orchestrator,
+    Stage,
+    stages_to_run,
+)
 from tests.helpers import REPO, loaded_bakebook, run_bake
 
 PROJECT_DOWN = "docker compose --project-name p down"
@@ -50,7 +58,13 @@ def declare(root: Path, service: str) -> None:
 class Chain:
     """`bake e2e STAGE` on the real root in Compose project `p`, recording each command instead of running it."""
 
-    def __init__(self, monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
+    def __init__(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        root: Path,
+        env: str = "d",
+        project: str | None = "p",
+    ) -> None:
         self.commands: list[str] = []
         self.run_options: dict[str, dict[str, Any]] = {}
         self.trino_url = TRINO_URL
@@ -59,29 +73,40 @@ class Chain:
         self.principal = "sa-trino"
         self.lock = root / "p-query-trino.lock"
         self.locked: dict[str, bool] = {}
+        # what the run wrote for Airflow to read
+        self.handed: dict[str, Any] = {}
+        # without a name of its own the root names one after `env` and the worktree
+        self.project = project or current_project(env_code(env), REPO)
         compose_files = stages.compose_files
         monkeypatch.setattr(
             stages,
             "compose_files",
             lambda leaf: compose_files(root / leaf.relative_to(REPO)),
         )
+        self._real_run = subprocess.run
         monkeypatch.setattr(subprocess, "run", self._docker)
         # keeps the lock on Trino in this test's folder
         monkeypatch.setattr(tempfile, "tempdir", str(root))
-        monkeypatch.setenv("COMPOSE_PROJECT_NAME", "p")
+        if project:
+            monkeypatch.setenv("COMPOSE_PROJECT_NAME", project)
+        else:
+            monkeypatch.delenv("COMPOSE_PROJECT_NAME", raising=False)
         monkeypatch.setenv("LOCAL_AWS_CONFIG", str(root / "aws-config"))
-        self.root = loaded_bakebook(monkeypatch, REPO / "bakefile.py", "d")
+        self.root = loaded_bakebook(monkeypatch, REPO / "bakefile.py", env)
         ctx = SimpleNamespace(run=self._run, dry_run=False)
         monkeypatch.setattr(type(self.root), "ctx", ctx)
         # a fresh checkout has no leaf .venv, so the root would record a `uv sync` too
         monkeypatch.setattr(type(self.root), "_sync_leaf", lambda *_: None)
 
     def _docker(
-        self, command: list[str], **_: object
+        self, command: list[str], **options: Any
     ) -> subprocess.CompletedProcess[str]:
+        # the root asks git where the worktree is, to name its project
+        if command[0] == "git":
+            return self._real_run(command, **options)
         if command[:2] == ["docker", "ps"]:
             return subprocess.CompletedProcess(command, 0, f"{self.principal}\n", "")
-        assert command[:4] == ["docker", "compose", "--project-name", "p"]
+        assert command[:4] == ["docker", "compose", "--project-name", self.project]
         if "port" in command:
             assert "store" in command
             return subprocess.CompletedProcess(command, 0, "127.0.0.1:9000\n", "")
@@ -103,15 +128,22 @@ class Chain:
         self.commands.append(line)
         self.run_options[line] = options
         self.locked[line] = self._trino_is_locked()
+        if command[:2] == ["orchestration", "dags-test"]:
+            self.handed = json.loads(Path(options_of(line)["--steps"]).read_text())
         for start, error in self.failing.items():
             if line.startswith(start):
                 raise error
         return SimpleNamespace(stdout=f"{self.trino_url}\n")
 
-    def run(self, *running: str, stage: Stage = Stage.site) -> None:
+    def run(
+        self,
+        *running: str,
+        stage: Stage = Stage.site,
+        orchestrator: Orchestrator = Orchestrator.bake,
+    ) -> None:
         """Run the chain while the services `running` are up."""
         self.running = running
-        self.root.e2e(logical_date="2026-01-01", stage=stage)
+        self.root.e2e(logical_date="2026-01-01", stage=stage, orchestrator=orchestrator)
 
     def names(self) -> list[str]:
         """Each command's leaf and name, without its options."""
@@ -229,7 +261,7 @@ BATCH_JOBS = [
 ]
 
 
-def options(line: str) -> dict[str, str]:
+def options_of(line: str) -> dict[str, str]:
     """The `--name value` pairs of a recorded command."""
     words = line.split()
     return dict(zip(words[2::2], words[3::2], strict=True))
@@ -248,14 +280,14 @@ def test_the_batch_stage_lands_the_day_then_builds_it_on_a_trino_of_its_own(
         "trino down",
     ]
     simulate, land_oltp, land_ecb, up, _, build_day, _ = chain.commands
-    loaded_at = options(land_oltp)["--loaded-at"]
+    loaded_at = options_of(land_oltp)["--loaded-at"]
     day = {"--logical-date": "2026-01-01"}
-    assert options(simulate) == day | {"--seed": "42"}
-    assert options(land_oltp) == day | {"--loaded-at": loaded_at}
+    assert options_of(simulate) == day | {"--seed": "42"}
+    assert options_of(land_oltp) == day | {"--loaded-at": loaded_at}
     # no source: the leaf's default is the ECB data API
-    assert options(land_ecb) == day | {"--loaded-at": loaded_at}
-    assert options(up) == {"--principal": "sa-dbt"}
-    assert options(build_day) == day | {
+    assert options_of(land_ecb) == day | {"--loaded-at": loaded_at}
+    assert options_of(up) == {"--principal": "sa-dbt"}
+    assert options_of(build_day) == day | {
         "--loaded-at": loaded_at,
         "--trino-url": TRINO_URL,
     }
@@ -279,8 +311,8 @@ def test_the_seed_and_the_ecb_source_reach_their_jobs(
     chain.run(*CORE, stage=Stage.batch)
 
     simulate, _, land_ecb, *_ = chain.commands
-    assert options(simulate)["--seed"] == "7"
-    assert options(land_ecb)["--source"] == passed.format(cwd=tmp_path.resolve())
+    assert options_of(simulate)["--seed"] == "7"
+    assert options_of(land_ecb)["--source"] == passed.format(cwd=tmp_path.resolve())
 
 
 def test_the_address_is_captured_in_the_environment_of_the_trino_leaf(
@@ -379,14 +411,14 @@ def test_the_site_stage_exports_on_a_trino_of_its_own_then_builds_without_it(
 
     assert chain.names() == SITE_COMMANDS
     up, export, _, build = chain.commands
-    assert options(up) == {"--principal": "sa-trino"}
+    assert options_of(up) == {"--principal": "sa-trino"}
     location = {
         "--exp-bucket": "bkt-d-pay-exp-site-k3f9",
         "--s3-endpoint": "http://store:9000",
         "--network": "p_default",
     }
-    assert options(export) == location | {"--trino-url": "http://trino:8080"}
-    built = options(build)
+    assert options_of(export) == location | {"--trino-url": "http://trino:8080"}
+    built = options_of(build)
     assert built.pop("--out").endswith("data-platform/consumer/site/build/p")
     assert built == location
     assert chain.locked[up] and chain.locked[export] and chain.locked["trino down"]
@@ -424,3 +456,104 @@ def test_a_failed_export_or_ctrl_c_stops_trino_and_builds_nothing(
     assert raised.value is error
     assert chain.stops == ["trino down"]
     assert "site build" not in chain.names()
+
+
+def handed_steps(chain: Chain) -> list[str]:
+    """What Airflow was handed, each step as the line the default path would record."""
+    values = {"{logical_date}": "2026-01-01", "{trino_url}": TRINO_URL}
+    return [
+        " ".join([Path(step["leaf"]).name, *(values.get(a, a) for a in step["args"])])
+        for step in chain.handed["steps"]
+    ]
+
+
+def without_loaded_at(lines: list[str]) -> list[str]:
+    """`lines` with each run's own clock read blanked."""
+    return [re.sub(r"(--loaded-at) \S+", r"\1 T", line) for line in lines]
+
+
+@pytest.mark.parametrize("running", [(), ("trino",)])
+def test_airflow_is_handed_the_commands_the_default_path_runs(
+    chain: Chain, running: tuple[str, ...]
+) -> None:
+    chain.principal = "sa-dbt"
+    chain.run(*CORE, *running, stage=Stage.batch)
+    default = [x for x in chain.commands if x != "trino address"]
+    chain.commands.clear()
+
+    chain.run(*CORE, *running, stage=Stage.batch, orchestrator=Orchestrator.airflow)
+
+    assert without_loaded_at(handed_steps(chain)) == without_loaded_at(default)
+    assert Path(chain.handed["trino"]).name == "trino"
+
+
+def test_airflow_gets_the_date_to_run_and_runs_in_place_of_the_steps(
+    chain: Chain,
+) -> None:
+    chain.run(*CORE, stage=Stage.batch, orchestrator=Orchestrator.airflow)
+
+    # the second `down` is the guard for a DAG that never reached its own
+    assert chain.names() == ["orchestration dags-test", "trino down"]
+    assert options_of(chain.commands[0])["--logical-date"] == "2026-01-01"
+    assert all(chain.locked.values())
+
+
+def test_airflow_keeps_each_environments_runs_apart(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    for service in CORE:
+        declare(tmp_path, service)
+    environments = []
+    for env in ("d", "n"):
+        chain = Chain(monkeypatch, tmp_path, env=env, project=None)
+
+        chain.run(*CORE, stage=Stage.batch, orchestrator=Orchestrator.airflow)
+
+        environments.append(options_of(chain.commands[0])["--project"].split("-")[1])
+
+    assert environments == ["d", "n"]
+
+
+@pytest.mark.parametrize("error", [typer.Exit(7), KeyboardInterrupt()], ids=type)
+def test_a_failed_airflow_run_or_ctrl_c_still_stops_the_trino_the_stage_started(
+    chain: Chain, error: BaseException
+) -> None:
+    chain.failing = {"orchestration dags-test": error}
+
+    with pytest.raises(type(error)) as raised:
+        chain.run(*CORE, stage=Stage.batch, orchestrator=Orchestrator.airflow)
+
+    assert raised.value is error
+    assert chain.stops == ["trino down"]
+
+
+def test_a_failed_airflow_run_leaves_a_trino_that_was_running(chain: Chain) -> None:
+    chain.principal = "sa-dbt"
+    chain.failing = {"orchestration dags-test": typer.Exit(7)}
+
+    with pytest.raises(typer.Exit):
+        chain.run(*CORE, "trino", stage=Stage.batch, orchestrator=Orchestrator.airflow)
+
+    assert chain.stops == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    ["https://me:secret@rates.test/exr", "https://rates.test/exr?token=secret"],
+)
+def test_airflow_refuses_a_source_that_could_carry_a_login(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    source: str,
+) -> None:
+    monkeypatch.setenv("ECB_SOURCE", source)
+    chain = Chain(monkeypatch, tmp_path)
+
+    with pytest.raises(typer.Exit) as raised:
+        chain.run(*CORE, stage=Stage.batch, orchestrator=Orchestrator.airflow)
+
+    assert raised.value.exit_code == 1
+    assert chain.commands == []
+    said = capsys.readouterr().err
+    assert "ECB_SOURCE" in said and "secret" not in said

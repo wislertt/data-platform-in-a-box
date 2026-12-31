@@ -11,6 +11,7 @@ PAYMENTS_SERVICE_LEAF = DATA_PLATFORM / "generation/payments-service"
 DBT_LEAF = DATA_PLATFORM / "producer/2-transformation/dbt"
 BATCH_INGEST_LEAF = DATA_PLATFORM / "producer/1-ingestion/batch-ingest"
 SITE_LEAF = DATA_PLATFORM / "consumer/site"
+ORCHESTRATION_LEAF = DATA_PLATFORM / "undercurrents/orchestration"
 
 
 def built_site_dir(project: str) -> Path:
